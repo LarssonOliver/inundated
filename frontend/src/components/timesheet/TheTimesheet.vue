@@ -7,15 +7,13 @@
         <button class="btn-info btn-add" @click="createTimespan">Add</button>
       </div>
     </div>
+    <p v-if="errorMessage" class="error">{{ errorMessage }}</p>
     <div v-for="(timespan, index) in timespans" :key="timespan.id">
       <div v-if="timespan.isNewDay">
         <p class="date-divider">{{ formatFullDate(timespan.startTime, dateFormat) }}</p>
         <hr class="item-divider" />
       </div>
-      <TimesheetItem
-        v-model="timespans[index]"
-        @update:model-value="timespansStore.updateTimespan"
-      />
+      <TimesheetItem v-model="timespans[index]" @update:model-value="updateTimespan" />
       <hr class="item-divider" v-if="index < timespans.length - 1" />
     </div>
     <div ref="sentinelElement" style="height: 1px; visibility: hidden"></div>
@@ -61,6 +59,7 @@ import { computed, ref, onMounted } from "vue";
 import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import SkeletonLoader from "@/components/SkeletonLoader.vue";
 import TagListEmbedded from "@/components/tags/TagListEmbedded.vue";
+import type { Timespan } from "@/model";
 
 const timespansStore = useTimespansStore();
 const settingsStore = useSettingsStore();
@@ -68,6 +67,7 @@ const dateFormat = computed(() => settingsStore.settings?.dateFormat ?? "iso");
 const timespan = ref(newTimespanWithDefaults());
 const tagIds = ref<Set<string>>(new Set<string>());
 const sentinelElement = ref<HTMLElement>();
+const errorMessage = ref("");
 
 const pageSize = 50;
 
@@ -89,7 +89,13 @@ const timespans = computed(() => {
 });
 
 async function createTimespan() {
-  await timespansStore.createTimespan({ ...timespan.value, tagIds: new Set(tagIds.value) });
+  errorMessage.value = "";
+  try {
+    await timespansStore.createTimespan({ ...timespan.value, tagIds: new Set(tagIds.value) });
+  } catch {
+    errorMessage.value = "Couldn't add the entry.";
+    return;
+  }
   const timeDiffMs = timespan.value.endTime.getTime() - timespan.value.startTime.getTime();
   const newStartTime = new Date(timespan.value.endTime.getTime());
   const newEndTime = new Date(newStartTime.getTime() + timeDiffMs);
@@ -99,6 +105,15 @@ async function createTimespan() {
     startTime: newStartTime,
     endTime: newEndTime,
   };
+}
+
+async function updateTimespan(updated: Timespan) {
+  errorMessage.value = "";
+  try {
+    await timespansStore.updateTimespan(updated);
+  } catch {
+    errorMessage.value = "Couldn't save the entry.";
+  }
 }
 </script>
 
@@ -131,6 +146,11 @@ async function createTimespan() {
 .btn-add {
   margin-left: 1em;
   width: 6em;
+}
+
+.error {
+  color: var(--nord11);
+  margin: 0 0.5em 1em;
 }
 
 .date-divider {

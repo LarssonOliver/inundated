@@ -533,3 +533,35 @@ test.each(["+New", "-New"])("%s offers no create row and creates nothing", async
 
   expect(wrapper.emitted("update:modelValue")).toBeUndefined();
 });
+
+test("doesn't offer the other flex tag of a project whose flex tag is picked", async () => {
+  listTagsPaginated.mockResolvedValue(emptyPage());
+  const deposit = tag({
+    id: "dep",
+    name: "Work",
+    owner: { kind: "project_flex_deposit", id: "p1" },
+  });
+  const withdrawal = tag({
+    id: "wd",
+    name: "Work",
+    owner: { kind: "project_flex_withdrawal", id: "p1" },
+  });
+  const otherWithdrawal = tag({
+    id: "wd2",
+    name: "Workshop",
+    owner: { kind: "project_flex_withdrawal", id: "p2" },
+  });
+  searchTags.mockResolvedValue([withdrawal, otherWithdrawal]);
+  getTagsByIds.mockResolvedValue([deposit]);
+
+  const wrapper = mount(TagListEmbedded, { props: { modelValue: new Set(["dep"]) } });
+  await flushPromises();
+
+  const input = wrapper.find("input");
+  await input.trigger("focus");
+  await input.setValue("-Work");
+  await settleSearch();
+
+  expect(wrapper.findAll(".option").length).toBe(1);
+  expect(wrapper.text()).toContain("Workshop");
+});

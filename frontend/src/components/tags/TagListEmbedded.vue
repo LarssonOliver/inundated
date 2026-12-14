@@ -108,8 +108,26 @@ const tagSearchResult = computed(() =>
   rawSearchResults.value
     .filter((tag) => !tag.archived && !model.value.has(tag.id))
     .filter((tag) => !tag.owner || ownerKinds.includes(tag.owner.kind))
+    .filter((tag) => !isFlexTag(tag) || !flexProjectIds.value.has(tag.owner.id))
     .slice(0, 8),
 );
+
+function isFlexTag(tag: Tag): tag is Tag & { owner: NonNullable<Tag["owner"]> } {
+  return isOwnedBy(tag, "project_flex_deposit") || isOwnedBy(tag, "project_flex_withdrawal");
+}
+
+// The projects whose flex tag is already picked: the server refuses an item
+// with both a project's deposit and withdrawal tag. A tag picked moments ago
+// may not be resolved yet, so it's also looked up among the search results.
+const flexProjectIds = computed(() => {
+  const known = new Map([...resolvedTags.value, ...rawSearchResults.value].map((t) => [t.id, t]));
+  const ids = new Set<string>();
+  for (const id of model.value) {
+    const tag = known.get(id);
+    if (tag && isFlexTag(tag)) ids.add(tag.owner.id);
+  }
+  return ids;
+});
 
 /**
  * Returns the owner kind and name typed after a leading owner prefix ("#"
