@@ -182,7 +182,7 @@ async function example() {
   const body = {
     // string
     projectId: 38400000-8cf0-11bd-b23e-10b96e4ef00d,
-    // Set<'totalTimeMs' | 'taskTimeMs'> | Comma-separated list of optional computed fields to include. Supported values: totalTimeMs, taskTimeMs  (optional)
+    // Set<'totalTimeMs' | 'taskTimeMs' | 'flexBalanceMs'> | Comma-separated list of optional computed fields to include. Supported values: totalTimeMs, taskTimeMs, flexBalanceMs  (optional)
     include: ...,
   } satisfies GetProjectRequest;
 
@@ -204,7 +204,7 @@ example().catch(console.error);
 | Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
 | **projectId** | `string` |  | [Defaults to `undefined`] |
-| **include** | `totalTimeMs`, `taskTimeMs` | Comma-separated list of optional computed fields to include. Supported values: totalTimeMs, taskTimeMs  | [Optional] [Enum: totalTimeMs, taskTimeMs] |
+| **include** | `totalTimeMs`, `taskTimeMs`, `flexBalanceMs` | Comma-separated list of optional computed fields to include. Supported values: totalTimeMs, taskTimeMs, flexBalanceMs  | [Optional] [Enum: totalTimeMs, taskTimeMs, flexBalanceMs] |
 
 ### Return type
 

@@ -102,14 +102,20 @@ func (e StatsMetric) Valid() bool {
 
 // Defines values for TagOwnerKind.
 const (
-	TagOwnerKindProject TagOwnerKind = "project"
-	TagOwnerKindTask    TagOwnerKind = "task"
+	TagOwnerKindProject               TagOwnerKind = "project"
+	TagOwnerKindProjectFlexDeposit    TagOwnerKind = "project_flex_deposit"
+	TagOwnerKindProjectFlexWithdrawal TagOwnerKind = "project_flex_withdrawal"
+	TagOwnerKindTask                  TagOwnerKind = "task"
 )
 
 // Valid indicates whether the value is a known member of the TagOwnerKind enum.
 func (e TagOwnerKind) Valid() bool {
 	switch e {
 	case TagOwnerKindProject:
+		return true
+	case TagOwnerKindProjectFlexDeposit:
+		return true
+	case TagOwnerKindProjectFlexWithdrawal:
 		return true
 	case TagOwnerKindTask:
 		return true
@@ -156,13 +162,16 @@ func (e WeekStartDay) Valid() bool {
 
 // Defines values for GetProjectParamsInclude.
 const (
-	GetProjectParamsIncludeTaskTimeMs  GetProjectParamsInclude = "taskTimeMs"
-	GetProjectParamsIncludeTotalTimeMs GetProjectParamsInclude = "totalTimeMs"
+	GetProjectParamsIncludeFlexBalanceMs GetProjectParamsInclude = "flexBalanceMs"
+	GetProjectParamsIncludeTaskTimeMs    GetProjectParamsInclude = "taskTimeMs"
+	GetProjectParamsIncludeTotalTimeMs   GetProjectParamsInclude = "totalTimeMs"
 )
 
 // Valid indicates whether the value is a known member of the GetProjectParamsInclude enum.
 func (e GetProjectParamsInclude) Valid() bool {
 	switch e {
+	case GetProjectParamsIncludeFlexBalanceMs:
+		return true
 	case GetProjectParamsIncludeTaskTimeMs:
 		return true
 	case GetProjectParamsIncludeTotalTimeMs:
@@ -174,10 +183,12 @@ func (e GetProjectParamsInclude) Valid() bool {
 
 // Defines values for ListTagsParamsKind.
 const (
-	ListTagsParamsKindAll     ListTagsParamsKind = "all"
-	ListTagsParamsKindLabel   ListTagsParamsKind = "label"
-	ListTagsParamsKindProject ListTagsParamsKind = "project"
-	ListTagsParamsKindTask    ListTagsParamsKind = "task"
+	ListTagsParamsKindAll                   ListTagsParamsKind = "all"
+	ListTagsParamsKindLabel                 ListTagsParamsKind = "label"
+	ListTagsParamsKindProject               ListTagsParamsKind = "project"
+	ListTagsParamsKindProjectFlexDeposit    ListTagsParamsKind = "project_flex_deposit"
+	ListTagsParamsKindProjectFlexWithdrawal ListTagsParamsKind = "project_flex_withdrawal"
+	ListTagsParamsKindTask                  ListTagsParamsKind = "task"
 )
 
 // Valid indicates whether the value is a known member of the ListTagsParamsKind enum.
@@ -188,6 +199,10 @@ func (e ListTagsParamsKind) Valid() bool {
 	case ListTagsParamsKindLabel:
 		return true
 	case ListTagsParamsKindProject:
+		return true
+	case ListTagsParamsKindProjectFlexDeposit:
+		return true
+	case ListTagsParamsKindProjectFlexWithdrawal:
 		return true
 	case ListTagsParamsKindTask:
 		return true
@@ -269,6 +284,7 @@ type CreateAppPassword struct {
 // CreateProject defines model for CreateProject.
 type CreateProject struct {
 	Color           HexColor   `json:"color"`
+	FlexEnabled     *bool      `json:"flexEnabled,omitempty"`
 	Name            string     `json:"name"`
 	TagIds          *TagIdList `json:"tagIds,omitempty"`
 	TimeBudgetHours *float64   `json:"timeBudgetHours,omitempty"`
@@ -383,10 +399,22 @@ type Project struct {
 	Archived bool `json:"archived"`
 
 	// ArchivedAt When this project was archived, set while it is. Lists that include archived projects show them after active ones, most recently archived first.
-	ArchivedAt *time.Time         `json:"archivedAt,omitempty"`
-	Color      HexColor           `json:"color"`
-	Id         openapi_types.UUID `json:"id"`
-	Name       string             `json:"name"`
+	ArchivedAt *time.Time `json:"archivedAt,omitempty"`
+	Color      HexColor   `json:"color"`
+
+	// FlexBalanceMs Deposit time minus withdrawal time, negative when more was withdrawn than deposited. Only present when requested with include=flexBalanceMs.
+	FlexBalanceMs *int `json:"flexBalanceMs,omitempty"`
+
+	// FlexDepositTagId The tag whose time spans add to the flex balance. Set once flex was ever enabled.
+	FlexDepositTagId *openapi_types.UUID `json:"flexDepositTagId,omitempty"`
+
+	// FlexEnabled Whether the project is a flex account. Enabling it gives the project two owned tags, one for deposits and one for withdrawals. Disabling it keeps the tags and the history.
+	FlexEnabled bool `json:"flexEnabled"`
+
+	// FlexWithdrawalTagId The tag whose time spans subtract from the flex balance. Set once flex was ever enabled.
+	FlexWithdrawalTagId *openapi_types.UUID `json:"flexWithdrawalTagId,omitempty"`
+	Id                  openapi_types.UUID  `json:"id"`
+	Name                string              `json:"name"`
 
 	// TagId The project's own project tag, shown as "@name". Time spans and tasks carrying it count toward the project, like those carrying any of tagIds, which never include it. Its name, color and archived state follow the project.
 	TagId  openapi_types.UUID `json:"tagId"`
@@ -544,6 +572,7 @@ type Timespan struct {
 type UpdateProject struct {
 	Archived        *bool      `json:"archived,omitempty"`
 	Color           *HexColor  `json:"color,omitempty"`
+	FlexEnabled     *bool      `json:"flexEnabled,omitempty"`
 	Name            *string    `json:"name,omitempty"`
 	TagIds          *TagIdList `json:"tagIds,omitempty"`
 	TimeBudgetHours *float64   `json:"timeBudgetHours,omitempty"`
@@ -733,7 +762,7 @@ type ListProjectsParams struct {
 
 // GetProjectParams defines parameters for GetProject.
 type GetProjectParams struct {
-	// Include Comma-separated list of optional computed fields to include. Supported values: totalTimeMs, taskTimeMs
+	// Include Comma-separated list of optional computed fields to include. Supported values: totalTimeMs, taskTimeMs, flexBalanceMs
 	Include *ProjectIncludeQuery `form:"include,omitempty" json:"include,omitempty"`
 }
 
@@ -771,7 +800,7 @@ type ListTagsParams struct {
 	// Q Only return tags whose name contains this text, ignoring case.
 	Q *TagSearchQuery `form:"q,omitempty" json:"q,omitempty"`
 
-	// Kind Which kinds of tags to return, comma-separated: regular tags (label), the tags owned by one kind of item (task or project, see TagOwnerKind), or every tag (all). Defaults to label. Several kinds take turns filling each page, the first tag of each kind by name, then the second of each, and so on, so one kind's matches can't crowd another's out.
+	// Kind Which kinds of tags to return, comma-separated: regular tags (label), the tags owned by one kind of item (task, project, project_flex_deposit or project_flex_withdrawal, see TagOwnerKind), or every tag (all). Defaults to label. Several kinds take turns filling each page, the first tag of each kind by name, then the second of each, and so on, so one kind's matches can't crowd another's out.
 	Kind *TagKindQuery `form:"kind,omitempty" json:"kind,omitempty"`
 
 	// Ids Only return the tags with these ids, comma-separated. The other filters still apply, so pass kind=all to get owned tags too.

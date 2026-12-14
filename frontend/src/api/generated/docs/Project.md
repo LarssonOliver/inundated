@@ -14,6 +14,10 @@ Name | Type
 `tagIds` | Set&lt;string&gt;
 `totalTimeMs` | number
 `taskTimeMs` | number
+`flexEnabled` | boolean
+`flexDepositTagId` | string
+`flexWithdrawalTagId` | string
+`flexBalanceMs` | number
 `archived` | boolean
 `archivedAt` | Date
 
@@ -32,6 +36,10 @@ const example = {
   "tagIds": null,
   "totalTimeMs": null,
   "taskTimeMs": null,
+  "flexEnabled": null,
+  "flexDepositTagId": null,
+  "flexWithdrawalTagId": null,
+  "flexBalanceMs": null,
   "archived": null,
   "archivedAt": null,
 } satisfies Project

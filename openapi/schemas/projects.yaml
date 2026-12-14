@@ -1,6 +1,6 @@
 Project:
   type: object
-  required: [id, name, color, archived, tagId]
+  required: [id, name, color, archived, tagId, flexEnabled]
   properties:
     id:
       type: string
@@ -30,6 +30,27 @@ Project:
       description: Time logged on the project's tasks, open or closed. Each
         time span counts once. totalTimeMs minus this is the project's time
         that is not on any of its tasks.
+    flexEnabled:
+      type: boolean
+      description: Whether the project is a flex account. Enabling it gives the
+        project two owned tags, one for deposits and one for withdrawals.
+        Disabling it keeps the tags and the history.
+    flexDepositTagId:
+      type: string
+      format: uuid
+      description: The tag whose time spans add to the flex balance. Set once
+        flex was ever enabled.
+    flexWithdrawalTagId:
+      type: string
+      format: uuid
+      description: The tag whose time spans subtract from the flex balance.
+        Set once flex was ever enabled.
+    flexBalanceMs:
+      type: integer
+      readOnly: true
+      description: Deposit time minus withdrawal time, negative when more was
+        withdrawn than deposited. Only present when requested with
+        include=flexBalanceMs.
     archived:
       type: boolean
       description: Whether this project is archived. Archived projects are hidden
@@ -58,6 +79,8 @@ CreateProject:
       maximum: 2562047
     tagIds:
       $ref: "./shared.yaml#/TagIdList"
+    flexEnabled:
+      type: boolean
 
 UpdateProject:
   type: object
@@ -75,6 +98,8 @@ UpdateProject:
     tagIds:
       $ref: "./shared.yaml#/TagIdList"
     archived:
+      type: boolean
+    flexEnabled:
       type: boolean
 
 ProjectStats:

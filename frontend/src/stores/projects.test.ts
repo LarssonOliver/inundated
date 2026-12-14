@@ -14,6 +14,7 @@ function project(partial?: Partial<Project>): Project {
     color: partial?.color ?? "#ff0000",
     timeBudgetHours: partial?.timeBudgetHours,
     tagIds: partial?.tagIds ?? new Set(["t1", "t2"]),
+    flexEnabled: partial?.flexEnabled ?? false,
     archived: partial?.archived ?? false,
   };
 }
@@ -45,9 +46,31 @@ describe("projects store", () => {
     const store = useStore();
     await store.updateProject(project({ name: "Renamed" }));
 
-    expect(ownerWritten).toHaveBeenCalledExactlyOnceWith({
+    expect(ownerWritten).toHaveBeenCalledWith({
       owner: { kind: "project", id: "p1" },
       tagId: "own",
+    });
+  });
+
+  it("refreshes the project's flex tags after updating a project", async () => {
+    api.updateProject.mockResolvedValue({
+      ...project({ name: "Renamed", flexEnabled: false }),
+      tagId: "own",
+      flexDepositTagId: "plus",
+      flexWithdrawalTagId: "minus",
+    });
+
+    const store = useStore();
+    await store.updateProject(project({ name: "Renamed", flexEnabled: false }));
+
+    expect(ownerWritten).toHaveBeenCalledTimes(3);
+    expect(ownerWritten).toHaveBeenCalledWith({
+      owner: { kind: "project_flex_deposit", id: "p1" },
+      tagId: "plus",
+    });
+    expect(ownerWritten).toHaveBeenCalledWith({
+      owner: { kind: "project_flex_withdrawal", id: "p1" },
+      tagId: "minus",
     });
   });
 
@@ -57,8 +80,16 @@ describe("projects store", () => {
     const store = useStore();
     await store.deleteProject("p1");
 
-    expect(ownerWritten).toHaveBeenCalledExactlyOnceWith({
+    expect(ownerWritten).toHaveBeenCalledWith({
       owner: { kind: "project", id: "p1" },
+      deleted: true,
+    });
+    expect(ownerWritten).toHaveBeenCalledWith({
+      owner: { kind: "project_flex_deposit", id: "p1" },
+      deleted: true,
+    });
+    expect(ownerWritten).toHaveBeenCalledWith({
+      owner: { kind: "project_flex_withdrawal", id: "p1" },
       deleted: true,
     });
   });
@@ -108,6 +139,7 @@ describe("projects store", () => {
       name: "New",
       color: "#000",
       tagIds: new Set<string>(),
+      flexEnabled: false,
       archived: false,
     };
 
@@ -143,6 +175,7 @@ describe("projects store", () => {
       color: updated.color,
       timeBudgetHours: updated.timeBudgetHours,
       tagIds: updated.tagIds,
+      flexEnabled: updated.flexEnabled,
       archived: updated.archived,
     });
 

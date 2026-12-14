@@ -15,6 +15,17 @@ export interface Project {
   totalTimeMs?: number;
   /** The part of totalTimeMs logged on the project's tasks. */
   taskTimeMs?: number;
+  /**
+   * Whether the project has a flex account right now. The tag ids below stay
+   * set after it is turned off, so its tagged time stays findable.
+   */
+  flexEnabled: boolean;
+  /** The "+name" tag whose time counts as project time and adds to the balance. */
+  flexDepositTagId?: string;
+  /** The "-name" tag whose time takes from the balance and isn't project time. */
+  flexWithdrawalTagId?: string;
+  /** Deposit time minus withdrawal time, negative when more was withdrawn. */
+  flexBalanceMs?: number;
   archived: boolean;
   /** When the project was archived, set while it is. */
   archivedAt?: Date;

@@ -45,6 +45,11 @@
         <p class="stat-tile-label">Total this period</p>
       </div>
 
+      <div v-if="project.flexDepositTagId" class="stat-tile">
+        <p class="stat-tile-value">{{ flexBalanceFormatted }}</p>
+        <p class="stat-tile-label">Flex balance (all time)</p>
+      </div>
+
       <UsageMeter
         v-if="hasBudget"
         label="Time budget"
@@ -152,6 +157,16 @@ const periodTotalHours = computed(() => {
 const periodTotalFormatted = computed(() =>
   formatDuration(periodTotalHours.value * 3600000, durationFormat.value),
 );
+
+// formatDuration only handles non-negative durations, so the sign is added
+// here, and left off a balance too small to show (e.g. "00:00").
+const flexBalanceFormatted = computed(() => {
+  const balanceMs = props.project.flexBalanceMs;
+  if (balanceMs === undefined) return "–";
+  const formatted = formatDuration(Math.abs(balanceMs), durationFormat.value);
+  if (formatted === formatDuration(0, durationFormat.value)) return formatted;
+  return (balanceMs < 0 ? "−" : "+") + formatted;
+});
 
 const hasBudget = computed(
   () => !!props.project.timeBudgetHours && props.project.timeBudgetHours > 0,

@@ -19,7 +19,9 @@
  */
 export const TagOwnerKind = {
     Task: 'task',
-    Project: 'project'
+    Project: 'project',
+    ProjectFlexDeposit: 'project_flex_deposit',
+    ProjectFlexWithdrawal: 'project_flex_withdrawal'
 } as const;
 export type TagOwnerKind = typeof TagOwnerKind[keyof typeof TagOwnerKind];
 

@@ -34,6 +34,18 @@ func (s *ServiceImpl) GetProject(ctx context.Context, id uuid.UUID, includes *Pr
 			}
 			project.TaskTime = &taskTime
 		}
+		if includes.FlexBalance && project.Flex != nil {
+			deposited, err := s.repository.GetTotalDurationByTags(ctx, scope, []uuid.UUID{project.Flex.DepositTagId})
+			if err != nil {
+				return model.Project{}, err
+			}
+			withdrawn, err := s.repository.GetTotalDurationByTags(ctx, scope, []uuid.UUID{project.Flex.WithdrawalTagId})
+			if err != nil {
+				return model.Project{}, err
+			}
+			balance := deposited - withdrawn
+			project.Flex.Balance = &balance
+		}
 	}
 
 	return project, nil

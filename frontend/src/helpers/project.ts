@@ -11,6 +11,7 @@ export function newProjectWithDefaults(): Project {
     color: stringToHexColor(randomColorString),
     tagIds: new Set<string>(),
     archived: false,
+    flexEnabled: false,
   };
 }
 

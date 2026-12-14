@@ -428,6 +428,75 @@ func TestIndividualMigrations(t *testing.T) {
 				require.Zero(t, tags)
 			},
 		},
+		{
+			name:        "0022_project_flex",
+			fromVersion: 21,
+			toVersion:   22,
+			before: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+				assertColumnNotExists(t, ctx, pool, "projects", "flex_deposit_tag_id")
+				_, err := pool.Exec(ctx, `
+					INSERT INTO tags (id, name, color)
+					VALUES ('00000000-0000-0000-0000-0000000000a1', 'Website', '#bf616a')`)
+				require.NoError(t, err)
+				_, err = pool.Exec(ctx, `
+					INSERT INTO projects (id, name, color, tag_id)
+					VALUES ('00000000-0000-0000-0000-000000000001', 'Website', '#bf616a',
+						'00000000-0000-0000-0000-0000000000a1')`)
+				require.NoError(t, err)
+			},
+			after: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+				assertColumnExists(t, ctx, pool, "projects", "flex_deposit_tag_id", sptr("uuid"))
+				assertColumnExists(t, ctx, pool, "projects", "flex_withdrawal_tag_id", sptr("uuid"))
+				assertColumnExists(t, ctx, pool, "projects", "flex_disabled_at", sptr("timestamp with time zone"))
+				assertForeignKeyExists(t, ctx, pool, "projects", "projects_flex_deposit_tag_id_fkey")
+				assertForeignKeyExists(t, ctx, pool, "projects", "projects_flex_withdrawal_tag_id_fkey")
+
+				_, err := pool.Exec(ctx, `
+					INSERT INTO tags (id, name, color) VALUES
+						('00000000-0000-0000-0000-0000000000d1', 'Flex deposit', '#a3be8c'),
+						('00000000-0000-0000-0000-0000000000d2', 'Flex withdrawal', '#d08770')`)
+				require.NoError(t, err)
+				_, err = pool.Exec(ctx, `
+					UPDATE projects SET
+						flex_deposit_tag_id = '00000000-0000-0000-0000-0000000000d1',
+						flex_withdrawal_tag_id = '00000000-0000-0000-0000-0000000000d2',
+						flex_disabled_at = now()
+					WHERE id = '00000000-0000-0000-0000-000000000001'`)
+				require.NoError(t, err)
+
+				// Both flex tags are owned by the project and archived with
+				// the flex account.
+				for _, kind := range []string{"project_flex_deposit", "project_flex_withdrawal"} {
+					var ownerID string
+					var archived bool
+					require.NoError(t, pool.QueryRow(ctx, `
+						SELECT owner_id::text, archived_at IS NOT NULL
+						FROM tag_owners WHERE kind = $1`, kind).Scan(&ownerID, &archived))
+					require.Equal(t, "00000000-0000-0000-0000-000000000001", ownerID)
+					require.True(t, archived)
+				}
+
+				// Only the deposit tag counts toward the project.
+				var deposit, withdrawal int
+				require.NoError(t, pool.QueryRow(ctx, `
+					SELECT
+						count(*) FILTER (WHERE tag_id = '00000000-0000-0000-0000-0000000000d1'),
+						count(*) FILTER (WHERE tag_id = '00000000-0000-0000-0000-0000000000d2')
+					FROM project_effective_tags
+					WHERE project_id = '00000000-0000-0000-0000-000000000001'`).Scan(&deposit, &withdrawal))
+				require.Equal(t, 1, deposit)
+				require.Zero(t, withdrawal)
+			},
+			afterDown: func(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+				assertColumnNotExists(t, ctx, pool, "projects", "flex_deposit_tag_id")
+				assertColumnNotExists(t, ctx, pool, "projects", "flex_withdrawal_tag_id")
+				assertColumnNotExists(t, ctx, pool, "projects", "flex_disabled_at")
+				var flexTags int
+				require.NoError(t, pool.QueryRow(ctx, `
+					SELECT count(*) FROM tags WHERE name LIKE 'Flex %'`).Scan(&flexTags))
+				require.Zero(t, flexTags)
+			},
+		},
 	}
 
 	for _, tc := range tests {

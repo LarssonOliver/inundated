@@ -45,6 +45,7 @@ const other: Project = {
   color: "#a3be8c",
   tagIds: new Set(["l7"]),
   tagId: "pt2",
+  flexEnabled: false,
   archived: false,
 };
 
@@ -69,6 +70,7 @@ beforeEach(() => {
     color: "#88c0d0",
     tagIds: new Set(["l1"]),
     tagId: "pt1",
+    flexEnabled: false,
     archived: false,
   };
   getProject.mockReset();

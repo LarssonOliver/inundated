@@ -108,8 +108,26 @@ const tagSearchResult = computed(() =>
   rawSearchResults.value
     .filter((tag) => !tag.archived && !model.value.has(tag.id))
     .filter((tag) => !tag.owner || ownerKinds.includes(tag.owner.kind))
+    .filter((tag) => !isFlexTag(tag) || !flexProjectIds.value.has(tag.owner.id))
     .slice(0, 8),
 );
+
+function isFlexTag(tag: Tag): tag is Tag & { owner: NonNullable<Tag["owner"]> } {
+  return isOwnedBy(tag, "project_flex_deposit") || isOwnedBy(tag, "project_flex_withdrawal");
+}
+
+// The projects whose flex tag is already picked: the server refuses an item
+// with both a project's deposit and withdrawal tag. A tag picked moments ago
+// may not be resolved yet, so it's also looked up among the search results.
+const flexProjectIds = computed(() => {
+  const known = new Map([...resolvedTags.value, ...rawSearchResults.value].map((t) => [t.id, t]));
+  const ids = new Set<string>();
+  for (const id of model.value) {
+    const tag = known.get(id);
+    if (tag && isFlexTag(tag)) ids.add(tag.owner.id);
+  }
+  return ids;
+});
 
 /**
  * Returns the owner kind and name typed after a leading owner prefix ("#"
@@ -135,7 +153,7 @@ function namesUnofferedOwner(query: string): boolean {
 
 /** Whether this picker may create an owner of the kind the query names. */
 function canCreateOwner(owner: NonNullable<ReturnType<typeof ownerQuery>>): boolean {
-  return createOwners.includes(owner.spec.kind);
+  return !!owner.spec.create && createOwners.includes(owner.spec.kind);
 }
 
 // Tracks the live search box text (updated per keystroke, ahead of the
@@ -267,7 +285,7 @@ async function onTagCreate(query: string) {
     // The create row is hidden when this picker can't create this kind
     // (see canCreateFromCurrentQuery), so this only guards against it
     // somehow still firing.
-    if (!canCreateOwner(owner) || !owner.name) return;
+    if (!owner.spec.create || !canCreateOwner(owner) || !owner.name) return;
     const tagId = await owner.spec.create(owner.name);
     // Fetch the new owned tag so its pill can show before the next refresh.
     await tagsStore.fetchTagById(tagId);

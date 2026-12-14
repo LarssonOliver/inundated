@@ -202,6 +202,7 @@ function setTaskTag(tagId: string, present: boolean): Promise<void> {
       ...updated,
       totalTimeMs: saved.value.totalTimeMs,
       taskTimeMs: saved.value.taskTimeMs,
+      flexBalanceMs: saved.value.flexBalanceMs,
     };
     draft.value.tagIds = withTag(draft.value.tagIds, tagId, present);
     try {
@@ -265,7 +266,7 @@ async function deleteProject() {
   } catch (error) {
     errorMessage.value =
       error instanceof ResponseError && error.response.status === 409
-        ? "Time is logged under this project's own tag, so it can't be deleted. Archive it instead."
+        ? "Time is logged under this project's own or flex tags, so it can't be deleted. Archive it instead."
         : "Couldn't delete the project.";
     return; // Only navigate away if deletion was successful
   }

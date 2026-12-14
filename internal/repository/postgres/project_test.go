@@ -13,13 +13,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// projectCols is the ordered column list returned by CreateProject, which
-// does not report archived_at (a newly created project is never archived).
-var projectCols = []string{"id", "name", "color", "time_budget", "user_id", "tag_id"}
+// projectCols is the ordered column list every project query returns.
+var projectCols = []string{
+	"id", "name", "color", "time_budget", "user_id", "archived_at", "tag_id",
+	"flex_deposit_tag_id", "flex_withdrawal_tag_id", "flex_disabled_at",
+}
 
-// projectColsArchived is the ordered column list returned by Get/List/Update,
-// which additionally report the archived_at column.
-var projectColsArchived = []string{"id", "name", "color", "time_budget", "user_id", "archived_at", "tag_id"}
+// noFlexTagId is what CreateProject binds for each flex tag of a project
+// without flex.
+var noFlexTagId *uuid.UUID
 
 // expectProjectTagsQuery registers the expectation for the secondary tag-fetch
 // query that all Get/List/Create/Update calls issue after the main query.
@@ -81,10 +83,10 @@ func expectCreateProjectTag(mock pgxmock.PgxPoolIface, p model.Project) {
 }
 
 // expectRenameProjectTag registers UpdateProject's write of p's name and
-// color to its project tag.
-func expectRenameProjectTag(mock pgxmock.PgxPoolIface, p model.Project) {
-	mock.ExpectExec(`UPDATE tags SET name = \$2, color = \$3 WHERE id = \$1 AND \(name, color\) IS DISTINCT FROM \(\$2, \$3\)`).
-		WithArgs(p.TagId, p.Name, p.Color).
+// color to its owned tags.
+func expectRenameProjectTag(mock pgxmock.PgxPoolIface, p model.Project, ownedTagIds []uuid.UUID) {
+	mock.ExpectExec(`UPDATE tags SET name = \$2, color = \$3 WHERE id = ANY\(\$1\) AND \(name, color\) IS DISTINCT FROM \(\$2, \$3\)`).
+		WithArgs(ownedTagIds, p.Name, p.Color).
 		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
 }
 
@@ -97,8 +99,8 @@ func TestGetProject_Success(t *testing.T) {
 
 	mock.ExpectQuery(`SELECT .* FROM projects WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$2`).
 		WithArgs(p.Id, *testScope.UserID()).
-		WillReturnRows(pgxmock.NewRows(projectColsArchived).
-			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), nil, p.TagId))
+		WillReturnRows(pgxmock.NewRows(projectCols).
+			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), nil, p.TagId, nil, nil, nil))
 	expectProjectTagsQuery(mock, p.Id, p.TagIds)
 
 	got, err := repo.GetProject(ctx, testScope, p.Id)
@@ -119,8 +121,8 @@ func TestGetProject_NilTimeBudget(t *testing.T) {
 
 	mock.ExpectQuery(`SELECT .* FROM projects WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$2`).
 		WithArgs(p.Id, *testScope.UserID()).
-		WillReturnRows(pgxmock.NewRows(projectColsArchived).
-			AddRow(p.Id, p.Name, p.Color, nil, testScope.UserID(), nil, p.TagId))
+		WillReturnRows(pgxmock.NewRows(projectCols).
+			AddRow(p.Id, p.Name, p.Color, nil, testScope.UserID(), nil, p.TagId, nil, nil, nil))
 	expectProjectTagsQuery(mock, p.Id, nil)
 
 	got, err := repo.GetProject(ctx, testScope, p.Id)
@@ -137,13 +139,32 @@ func TestGetProject_Archived(t *testing.T) {
 
 	mock.ExpectQuery(`SELECT .* FROM projects WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$2`).
 		WithArgs(p.Id, *testScope.UserID()).
-		WillReturnRows(pgxmock.NewRows(projectColsArchived).
-			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), archivedAtPtr, p.TagId))
+		WillReturnRows(pgxmock.NewRows(projectCols).
+			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), archivedAtPtr, p.TagId, nil, nil, nil))
 	expectProjectTagsQuery(mock, p.Id, p.TagIds)
 
 	got, err := repo.GetProject(ctx, testScope, p.Id)
 	require.NoError(t, err)
 	assert.True(t, got.Archived)
+}
+
+func TestGetProject_FlexDisabled(t *testing.T) {
+	ctx := context.Background()
+	repo, mock := newMock(t)
+	p := aProject()
+	depositTagId, withdrawalTagId := uuid.New(), uuid.New()
+	disabledAt := time.Now().UTC()
+
+	mock.ExpectQuery(`SELECT .* FROM projects WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$2`).
+		WithArgs(p.Id, *testScope.UserID()).
+		WillReturnRows(pgxmock.NewRows(projectCols).
+			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), nil, p.TagId, &depositTagId, &withdrawalTagId, &disabledAt))
+	expectProjectTagsQuery(mock, p.Id, p.TagIds)
+
+	got, err := repo.GetProject(ctx, testScope, p.Id)
+	require.NoError(t, err)
+	assert.False(t, got.FlexEnabled)
+	assert.Equal(t, &model.ProjectFlex{DepositTagId: depositTagId, WithdrawalTagId: withdrawalTagId}, got.Flex)
 }
 
 func TestGetProject_NotFound(t *testing.T) {
@@ -153,7 +174,7 @@ func TestGetProject_NotFound(t *testing.T) {
 
 	mock.ExpectQuery(`SELECT .* FROM projects WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$2`).
 		WithArgs(id, *testScope.UserID()).
-		WillReturnRows(pgxmock.NewRows(projectColsArchived))
+		WillReturnRows(pgxmock.NewRows(projectCols))
 
 	_, err := repo.GetProject(ctx, testScope, id)
 	require.Error(t, err)
@@ -182,12 +203,12 @@ func TestListProjects_ReturnsAll(t *testing.T) {
 				AddRow(2),
 		)
 
-	mock.ExpectQuery(`SELECT id, name, color, time_budget, user_id, archived_at, tag_id FROM projects WHERE deleted_at IS NULL AND archived_at IS NULL AND user_id = \$3 ORDER BY archived_at IS NOT NULL, archived_at DESC, lower\(name\) COLLATE "C", name COLLATE "C", id LIMIT \$1 OFFSET \$2`).
+	mock.ExpectQuery(`SELECT id, name, color, time_budget, user_id, archived_at, tag_id, flex_deposit_tag_id, flex_withdrawal_tag_id, flex_disabled_at FROM projects WHERE deleted_at IS NULL AND archived_at IS NULL AND user_id = \$3 ORDER BY archived_at IS NOT NULL, archived_at DESC, lower\(name\) COLLATE "C", name COLLATE "C", id LIMIT \$1 OFFSET \$2`).
 		WithArgs(25, 0, *testScope.UserID()).
 		WillReturnRows(
-			pgxmock.NewRows(projectColsArchived).
-				AddRow(p1.Id, p1.Name, p1.Color, p1.TimeBudget, testScope.UserID(), nil, p1.TagId).
-				AddRow(p2.Id, p2.Name, p2.Color, p2.TimeBudget, testScope.UserID(), nil, p2.TagId),
+			pgxmock.NewRows(projectCols).
+				AddRow(p1.Id, p1.Name, p1.Color, p1.TimeBudget, testScope.UserID(), nil, p1.TagId, nil, nil, nil).
+				AddRow(p2.Id, p2.Name, p2.Color, p2.TimeBudget, testScope.UserID(), nil, p2.TagId, nil, nil, nil),
 		)
 
 	expectProjectTagsQuery(mock, p1.Id, p1.TagIds)
@@ -214,11 +235,11 @@ func TestListProjects_WithPaginationParams(t *testing.T) {
 				AddRow(3),
 		)
 
-	mock.ExpectQuery(`SELECT id, name, color, time_budget, user_id, archived_at, tag_id FROM projects WHERE deleted_at IS NULL AND archived_at IS NULL AND user_id = \$3 ORDER BY archived_at IS NOT NULL, archived_at DESC, lower\(name\) COLLATE "C", name COLLATE "C", id LIMIT \$1 OFFSET \$2`).
+	mock.ExpectQuery(`SELECT id, name, color, time_budget, user_id, archived_at, tag_id, flex_deposit_tag_id, flex_withdrawal_tag_id, flex_disabled_at FROM projects WHERE deleted_at IS NULL AND archived_at IS NULL AND user_id = \$3 ORDER BY archived_at IS NOT NULL, archived_at DESC, lower\(name\) COLLATE "C", name COLLATE "C", id LIMIT \$1 OFFSET \$2`).
 		WithArgs(1, 1, *testScope.UserID()).
 		WillReturnRows(
-			pgxmock.NewRows(projectColsArchived).
-				AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), nil, p.TagId),
+			pgxmock.NewRows(projectCols).
+				AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), nil, p.TagId, nil, nil, nil),
 		)
 
 	expectProjectTagsQuery(mock, p.Id, p.TagIds)
@@ -247,10 +268,10 @@ func TestListProjects_Empty(t *testing.T) {
 				AddRow(0),
 		)
 
-	mock.ExpectQuery(`SELECT id, name, color, time_budget, user_id, archived_at, tag_id FROM projects WHERE deleted_at IS NULL AND archived_at IS NULL AND user_id = \$3 ORDER BY archived_at IS NOT NULL, archived_at DESC, lower\(name\) COLLATE "C", name COLLATE "C", id LIMIT \$1 OFFSET \$2`).
+	mock.ExpectQuery(`SELECT id, name, color, time_budget, user_id, archived_at, tag_id, flex_deposit_tag_id, flex_withdrawal_tag_id, flex_disabled_at FROM projects WHERE deleted_at IS NULL AND archived_at IS NULL AND user_id = \$3 ORDER BY archived_at IS NOT NULL, archived_at DESC, lower\(name\) COLLATE "C", name COLLATE "C", id LIMIT \$1 OFFSET \$2`).
 		WithArgs(25, 0, *testScope.UserID()).
 		WillReturnRows(
-			pgxmock.NewRows(projectColsArchived),
+			pgxmock.NewRows(projectCols),
 		)
 
 	page, err := repo.ListProjects(ctx, testScope, model.DefaultPaginationParams())
@@ -273,11 +294,11 @@ func TestListProjects_UnownedScope(t *testing.T) {
 				AddRow(1),
 		)
 
-	mock.ExpectQuery(`SELECT id, name, color, time_budget, user_id, archived_at, tag_id FROM projects WHERE deleted_at IS NULL AND archived_at IS NULL AND user_id IS NULL ORDER BY archived_at IS NOT NULL, archived_at DESC, lower\(name\) COLLATE "C", name COLLATE "C", id LIMIT \$1 OFFSET \$2`).
+	mock.ExpectQuery(`SELECT id, name, color, time_budget, user_id, archived_at, tag_id, flex_deposit_tag_id, flex_withdrawal_tag_id, flex_disabled_at FROM projects WHERE deleted_at IS NULL AND archived_at IS NULL AND user_id IS NULL ORDER BY archived_at IS NOT NULL, archived_at DESC, lower\(name\) COLLATE "C", name COLLATE "C", id LIMIT \$1 OFFSET \$2`).
 		WithArgs(25, 0).
 		WillReturnRows(
-			pgxmock.NewRows(projectColsArchived).
-				AddRow(p.Id, p.Name, p.Color, p.TimeBudget, nil, nil, p.TagId),
+			pgxmock.NewRows(projectCols).
+				AddRow(p.Id, p.Name, p.Color, p.TimeBudget, nil, nil, p.TagId, nil, nil, nil),
 		)
 
 	expectProjectTagsQuery(mock, p.Id, p.TagIds)
@@ -301,10 +322,10 @@ func TestListProjects_IncludeArchived(t *testing.T) {
 		WithArgs(*testScope.UserID()).
 		WillReturnRows(pgxmock.NewRows([]string{"count"}).AddRow(1))
 
-	mock.ExpectQuery(`SELECT id, name, color, time_budget, user_id, archived_at, tag_id FROM projects WHERE deleted_at IS NULL AND user_id = \$3 ORDER BY archived_at IS NOT NULL, archived_at DESC, lower\(name\) COLLATE "C", name COLLATE "C", id LIMIT \$1 OFFSET \$2`).
+	mock.ExpectQuery(`SELECT id, name, color, time_budget, user_id, archived_at, tag_id, flex_deposit_tag_id, flex_withdrawal_tag_id, flex_disabled_at FROM projects WHERE deleted_at IS NULL AND user_id = \$3 ORDER BY archived_at IS NOT NULL, archived_at DESC, lower\(name\) COLLATE "C", name COLLATE "C", id LIMIT \$1 OFFSET \$2`).
 		WithArgs(25, 0, *testScope.UserID()).
-		WillReturnRows(pgxmock.NewRows(projectColsArchived).
-			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), archivedAtPtr, p.TagId))
+		WillReturnRows(pgxmock.NewRows(projectCols).
+			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), archivedAtPtr, p.TagId, nil, nil, nil))
 
 	expectProjectTagsQuery(mock, p.Id, p.TagIds)
 
@@ -327,10 +348,10 @@ func TestCreateProject_Success(t *testing.T) {
 	mock.ExpectBegin()
 	expectTagsInScope(mock, model.TagHolderProject, p.TagIds)
 	expectCreateProjectTag(mock, p)
-	mock.ExpectQuery(`INSERT INTO projects \(id, name, color, time_budget, user_id, tag_id\) VALUES \(\$1, \$2, \$3, \$4, \$5, \$6\) RETURNING id, name, color, time_budget, user_id, tag_id`).
-		WithArgs(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), pgxmock.AnyArg()).
+	mock.ExpectQuery(`INSERT INTO projects \(id, name, color, time_budget, user_id, tag_id, flex_deposit_tag_id, flex_withdrawal_tag_id\) VALUES \(\$1, \$2, \$3, \$4, \$5, \$6, \$7, \$8\) RETURNING id, .*, flex_disabled_at`).
+		WithArgs(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), pgxmock.AnyArg(), noFlexTagId, noFlexTagId).
 		WillReturnRows(pgxmock.NewRows(projectCols).
-			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), uuid.New()))
+			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), nil, uuid.New(), nil, nil, nil))
 	expectSetProjectTags(mock, p.Id, p.TagIds)
 	mock.ExpectCommit()
 
@@ -349,10 +370,10 @@ func TestCreateProject_NoTags(t *testing.T) {
 	mock.ExpectBegin()
 	expectTagsInScope(mock, model.TagHolderProject, p.TagIds)
 	expectCreateProjectTag(mock, p)
-	mock.ExpectQuery(`INSERT INTO projects \(id, name, color, time_budget, user_id, tag_id\) VALUES \(\$1, \$2, \$3, \$4, \$5, \$6\) RETURNING id, name, color, time_budget, user_id, tag_id`).
-		WithArgs(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), pgxmock.AnyArg()).
+	mock.ExpectQuery(`INSERT INTO projects \(id, name, color, time_budget, user_id, tag_id, flex_deposit_tag_id, flex_withdrawal_tag_id\) VALUES \(\$1, \$2, \$3, \$4, \$5, \$6, \$7, \$8\) RETURNING id, .*, flex_disabled_at`).
+		WithArgs(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), pgxmock.AnyArg(), noFlexTagId, noFlexTagId).
 		WillReturnRows(pgxmock.NewRows(projectCols).
-			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), uuid.New()))
+			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), nil, uuid.New(), nil, nil, nil))
 	expectSetProjectTags(mock, p.Id, nil)
 	mock.ExpectCommit()
 
@@ -380,10 +401,10 @@ func TestCreateProject_GeneratesIdWhenNil(t *testing.T) {
 	mock.ExpectBegin()
 	expectTagsInScope(mock, model.TagHolderProject, p.TagIds)
 	expectCreateProjectTag(mock, p)
-	mock.ExpectQuery(`INSERT INTO projects \(id, name, color, time_budget, user_id, tag_id\) VALUES \(\$1, \$2, \$3, \$4, \$5, \$6\) RETURNING id, name, color, time_budget, user_id, tag_id`).
-		WithArgs(pgxmock.AnyArg(), p.Name, p.Color, p.TimeBudget, testScope.UserID(), pgxmock.AnyArg()).
+	mock.ExpectQuery(`INSERT INTO projects \(id, name, color, time_budget, user_id, tag_id, flex_deposit_tag_id, flex_withdrawal_tag_id\) VALUES \(\$1, \$2, \$3, \$4, \$5, \$6, \$7, \$8\) RETURNING id, .*, flex_disabled_at`).
+		WithArgs(pgxmock.AnyArg(), p.Name, p.Color, p.TimeBudget, testScope.UserID(), pgxmock.AnyArg(), noFlexTagId, noFlexTagId).
 		WillReturnRows(pgxmock.NewRows(projectCols).
-			AddRow(generatedId, p.Name, p.Color, p.TimeBudget, testScope.UserID(), uuid.New()))
+			AddRow(generatedId, p.Name, p.Color, p.TimeBudget, testScope.UserID(), nil, uuid.New(), nil, nil, nil))
 	expectSetProjectTags(mock, generatedId, p.TagIds)
 	mock.ExpectCommit()
 
@@ -425,11 +446,11 @@ func TestUpdateProject_Success(t *testing.T) {
 
 	mock.ExpectBegin()
 	expectTagsInScope(mock, model.TagHolderProject, p.TagIds)
-	mock.ExpectQuery(`UPDATE projects .* WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$6 RETURNING id, name, color, time_budget, user_id, archived_at, tag_id`).
-		WithArgs(p.Id, p.Name, p.Color, p.TimeBudget, p.Archived, *testScope.UserID()).
-		WillReturnRows(pgxmock.NewRows(projectColsArchived).
-			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), nil, p.TagId))
-	expectRenameProjectTag(mock, p)
+	mock.ExpectQuery(`UPDATE projects .* WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$7 RETURNING id, .*, flex_disabled_at`).
+		WithArgs(p.Id, p.Name, p.Color, p.TimeBudget, p.Archived, p.FlexEnabled, *testScope.UserID()).
+		WillReturnRows(pgxmock.NewRows(projectCols).
+			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), nil, p.TagId, nil, nil, nil))
+	expectRenameProjectTag(mock, p, []uuid.UUID{p.TagId})
 	expectSetProjectTags(mock, p.Id, p.TagIds)
 	mock.ExpectCommit()
 
@@ -448,17 +469,45 @@ func TestUpdateProject_Archive(t *testing.T) {
 
 	mock.ExpectBegin()
 	expectTagsInScope(mock, model.TagHolderProject, p.TagIds)
-	mock.ExpectQuery(`UPDATE projects .* WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$6 RETURNING id, name, color, time_budget, user_id, archived_at, tag_id`).
-		WithArgs(p.Id, p.Name, p.Color, p.TimeBudget, p.Archived, *testScope.UserID()).
-		WillReturnRows(pgxmock.NewRows(projectColsArchived).
-			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), &archivedAtNow, p.TagId))
-	expectRenameProjectTag(mock, p)
+	mock.ExpectQuery(`UPDATE projects .* WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$7 RETURNING id, .*, flex_disabled_at`).
+		WithArgs(p.Id, p.Name, p.Color, p.TimeBudget, p.Archived, p.FlexEnabled, *testScope.UserID()).
+		WillReturnRows(pgxmock.NewRows(projectCols).
+			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), &archivedAtNow, p.TagId, nil, nil, nil))
+	expectRenameProjectTag(mock, p, []uuid.UUID{p.TagId})
 	expectSetProjectTags(mock, p.Id, p.TagIds)
 	mock.ExpectCommit()
 
 	got, err := repo.UpdateProject(ctx, testScope, p)
 	require.NoError(t, err)
 	assert.True(t, got.Archived)
+}
+
+func TestUpdateProject_EnablesFlex(t *testing.T) {
+	ctx := context.Background()
+	repo, mock := newMock(t)
+	p := aProject()
+	p.FlexEnabled = true
+
+	mock.ExpectBegin()
+	expectTagsInScope(mock, model.TagHolderProject, p.TagIds)
+	mock.ExpectQuery(`UPDATE projects .* WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$7 RETURNING id, .*, flex_disabled_at`).
+		WithArgs(p.Id, p.Name, p.Color, p.TimeBudget, p.Archived, p.FlexEnabled, *testScope.UserID()).
+		WillReturnRows(pgxmock.NewRows(projectCols).
+			AddRow(p.Id, p.Name, p.Color, p.TimeBudget, testScope.UserID(), nil, p.TagId, nil, nil, nil))
+	expectRenameProjectTag(mock, p, []uuid.UUID{p.TagId})
+	expectCreateProjectTag(mock, p)
+	expectCreateProjectTag(mock, p)
+	mock.ExpectExec(`UPDATE projects SET flex_deposit_tag_id = \$2, flex_withdrawal_tag_id = \$3 WHERE id = \$1`).
+		WithArgs(p.Id, pgxmock.AnyArg(), pgxmock.AnyArg()).
+		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	expectSetProjectTags(mock, p.Id, p.TagIds)
+	mock.ExpectCommit()
+
+	got, err := repo.UpdateProject(ctx, testScope, p)
+	require.NoError(t, err)
+	assert.True(t, got.FlexEnabled)
+	require.NotNil(t, got.Flex)
+	assert.NotEqual(t, got.Flex.DepositTagId, got.Flex.WithdrawalTagId)
 }
 
 func TestUpdateProject_NotFound(t *testing.T) {
@@ -468,9 +517,9 @@ func TestUpdateProject_NotFound(t *testing.T) {
 
 	mock.ExpectBegin()
 	expectTagsInScope(mock, model.TagHolderProject, p.TagIds)
-	mock.ExpectQuery(`UPDATE projects .* WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$6 RETURNING id, name, color, time_budget, user_id, archived_at, tag_id`).
-		WithArgs(p.Id, p.Name, p.Color, p.TimeBudget, p.Archived, *testScope.UserID()).
-		WillReturnRows(pgxmock.NewRows(projectColsArchived))
+	mock.ExpectQuery(`UPDATE projects .* WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$7 RETURNING id, .*, flex_disabled_at`).
+		WithArgs(p.Id, p.Name, p.Color, p.TimeBudget, p.Archived, p.FlexEnabled, *testScope.UserID()).
+		WillReturnRows(pgxmock.NewRows(projectCols))
 	mock.ExpectRollback()
 
 	_, err := repo.UpdateProject(ctx, testScope, p)
@@ -499,35 +548,55 @@ func TestUpdateProject_EmptyName(t *testing.T) {
 // ── DeleteProject ────────────────────────────────────────────────────────────
 
 // expectDeleteProjectLocks expects DeleteProject to lock the project and its
-// project tag, then check for time attributed to the tag, answering
-// attributed.
-func expectDeleteProjectLocks(mock pgxmock.PgxPoolIface, id, tagId uuid.UUID, attributed bool) {
+// owned tags (the project tag, then any flex tags), then check for time
+// attributed to them, answering attributed.
+func expectDeleteProjectLocks(mock pgxmock.PgxPoolIface, id uuid.UUID, ownedTagIds []uuid.UUID, attributed bool) {
+	var depositTagId, withdrawalTagId *uuid.UUID
+	if len(ownedTagIds) == 3 {
+		depositTagId, withdrawalTagId = &ownedTagIds[1], &ownedTagIds[2]
+	}
 	mock.ExpectBegin()
-	mock.ExpectQuery(`SELECT tag_id FROM projects WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$2 FOR UPDATE`).
+	mock.ExpectQuery(`SELECT tag_id, flex_deposit_tag_id, flex_withdrawal_tag_id FROM projects WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$2 FOR UPDATE`).
 		WithArgs(id, *testScope.UserID()).
-		WillReturnRows(pgxmock.NewRows([]string{"tag_id"}).AddRow(tagId))
-	mock.ExpectExec(`SELECT id FROM tags WHERE id = \$1 FOR UPDATE`).
-		WithArgs(tagId).
-		WillReturnResult(pgxmock.NewResult("SELECT", 1))
+		WillReturnRows(pgxmock.NewRows([]string{"tag_id", "flex_deposit_tag_id", "flex_withdrawal_tag_id"}).
+			AddRow(ownedTagIds[0], depositTagId, withdrawalTagId))
+	mock.ExpectExec(`SELECT id FROM tags WHERE id = ANY\(\$1\) ORDER BY id FOR UPDATE`).
+		WithArgs(ownedTagIds).
+		WillReturnResult(pgxmock.NewResult("SELECT", int64(len(ownedTagIds))))
 	mock.ExpectQuery(`SELECT EXISTS`).
-		WithArgs([]uuid.UUID{tagId}, *testScope.UserID()).
+		WithArgs(ownedTagIds, *testScope.UserID()).
 		WillReturnRows(pgxmock.NewRows([]string{"exists"}).AddRow(attributed))
+}
+
+// expectDeleteProject expects DeleteProject to find no attributed time and
+// delete the project and its owned tags.
+func expectDeleteProject(mock pgxmock.PgxPoolIface, id uuid.UUID, ownedTagIds []uuid.UUID) {
+	expectDeleteProjectLocks(mock, id, ownedTagIds, false)
+	mock.ExpectExec(`UPDATE projects SET deleted_at = now\(\) WHERE id = \$1`).
+		WithArgs(id).
+		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
+	mock.ExpectExec(`UPDATE tags SET deleted_at = now\(\) WHERE id = ANY\(\$1\) AND deleted_at IS NULL`).
+		WithArgs(ownedTagIds).
+		WillReturnResult(pgxmock.NewResult("UPDATE", int64(len(ownedTagIds))))
+	mock.ExpectCommit()
 }
 
 func TestDeleteProject_Success(t *testing.T) {
 	ctx := context.Background()
 	repo, mock := newMock(t)
 	id := uuid.New()
-	tagId := uuid.New()
 
-	expectDeleteProjectLocks(mock, id, tagId, false)
-	mock.ExpectExec(`UPDATE projects SET deleted_at = now\(\) WHERE id = \$1`).
-		WithArgs(id).
-		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
-	mock.ExpectExec(`UPDATE tags SET deleted_at = now\(\) WHERE id = \$1 AND deleted_at IS NULL`).
-		WithArgs(tagId).
-		WillReturnResult(pgxmock.NewResult("UPDATE", 1))
-	mock.ExpectCommit()
+	expectDeleteProject(mock, id, []uuid.UUID{uuid.New()})
+
+	require.NoError(t, repo.DeleteProject(ctx, testScope, id))
+}
+
+func TestDeleteProject_WithFlexTags(t *testing.T) {
+	ctx := context.Background()
+	repo, mock := newMock(t)
+	id := uuid.New()
+
+	expectDeleteProject(mock, id, []uuid.UUID{uuid.New(), uuid.New(), uuid.New()})
 
 	require.NoError(t, repo.DeleteProject(ctx, testScope, id))
 }
@@ -537,7 +606,7 @@ func TestDeleteProject_AttributedTime(t *testing.T) {
 	repo, mock := newMock(t)
 	id := uuid.New()
 
-	expectDeleteProjectLocks(mock, id, uuid.New(), true)
+	expectDeleteProjectLocks(mock, id, []uuid.UUID{uuid.New()}, true)
 	mock.ExpectRollback()
 
 	require.ErrorIs(t, repo.DeleteProject(ctx, testScope, id), model.ErrConflict)
@@ -549,7 +618,7 @@ func TestDeleteProject_NotFound(t *testing.T) {
 	id := uuid.New()
 
 	mock.ExpectBegin()
-	mock.ExpectQuery(`SELECT tag_id FROM projects WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$2 FOR UPDATE`).
+	mock.ExpectQuery(`SELECT tag_id, flex_deposit_tag_id, flex_withdrawal_tag_id FROM projects WHERE id = \$1 AND deleted_at IS NULL AND user_id = \$2 FOR UPDATE`).
 		WithArgs(id, *testScope.UserID()).
 		WillReturnRows(pgxmock.NewRows([]string{"tag_id"}))
 	mock.ExpectRollback()

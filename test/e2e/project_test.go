@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -137,4 +138,69 @@ func TestProject_HugeTimeBudgetIsRejected(t *testing.T) {
 	updateResp, err := client.UpdateProjectWithResponse(ctx, createResp.JSON201.Id, UpdateProjectJSONRequestBody{TimeBudgetHours: &huge})
 	require.NoError(t, err)
 	require.Equal(t, 400, updateResp.StatusCode())
+}
+
+func TestProject_FlexAccount(t *testing.T) {
+	ctx := context.Background()
+	client := newClient()
+
+	flexEnabled := true
+	createResp, err := client.CreateProjectWithResponse(ctx, CreateProjectJSONRequestBody{
+		Name:        "Flex Project",
+		Color:       "#123456",
+		FlexEnabled: &flexEnabled,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 201, createResp.StatusCode())
+	project := createResp.JSON201
+	require.True(t, project.FlexEnabled)
+	require.NotNil(t, project.FlexDepositTagId)
+	require.NotNil(t, project.FlexWithdrawalTagId)
+
+	start := time.Now().Add(-24 * time.Hour)
+	createTimespan := func(duration time.Duration, tagIds ...uuid.UUID) int {
+		resp, err := client.CreateTimespanWithResponse(ctx, CreateTimespanJSONRequestBody{
+			StartTime: start,
+			EndTime:   start.Add(duration),
+			TagIds:    &tagIds,
+		})
+		require.NoError(t, err)
+		return resp.StatusCode()
+	}
+	require.Equal(t, 201, createTimespan(2*time.Hour, *project.FlexDepositTagId))
+	require.Equal(t, 201, createTimespan(time.Hour, *project.FlexWithdrawalTagId))
+
+	getBalance := func() *GetProjectResponse {
+		resp, err := client.GetProjectWithResponse(ctx, project.Id, &GetProjectParams{
+			Include: &ProjectIncludeQuery{"totalTimeMs", "flexBalanceMs"},
+		})
+		require.NoError(t, err)
+		require.Equal(t, 200, resp.StatusCode())
+		return resp
+	}
+	plain, err := client.GetProjectWithResponse(ctx, project.Id, &GetProjectParams{})
+	require.NoError(t, err)
+	require.Equal(t, 200, plain.StatusCode())
+	require.Nil(t, plain.JSON200.FlexBalanceMs)
+
+	got := getBalance().JSON200
+	require.NotNil(t, got.TotalTimeMs)
+	require.Equal(t, 7200000, *got.TotalTimeMs)
+	require.NotNil(t, got.FlexBalanceMs)
+	require.Equal(t, 3600000, *got.FlexBalanceMs)
+
+	for _, enabled := range []bool{false, true} {
+		resp, err := client.UpdateProjectWithResponse(ctx, project.Id, UpdateProjectJSONRequestBody{FlexEnabled: &enabled})
+		require.NoError(t, err)
+		require.Equal(t, 200, resp.StatusCode())
+		require.Equal(t, enabled, resp.JSON200.FlexEnabled)
+		require.Equal(t, project.FlexDepositTagId, resp.JSON200.FlexDepositTagId)
+		require.Equal(t, project.FlexWithdrawalTagId, resp.JSON200.FlexWithdrawalTagId)
+
+		got = getBalance().JSON200
+		require.NotNil(t, got.FlexBalanceMs)
+		require.Equal(t, 3600000, *got.FlexBalanceMs)
+	}
+
+	require.Equal(t, 400, createTimespan(time.Hour, *project.FlexDepositTagId, *project.FlexWithdrawalTagId))
 }

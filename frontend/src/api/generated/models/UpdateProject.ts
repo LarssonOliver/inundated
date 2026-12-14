@@ -49,6 +49,12 @@ export interface UpdateProject {
      * @memberof UpdateProject
      */
     archived?: boolean;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof UpdateProject
+     */
+    flexEnabled?: boolean;
 }
 
 /**
@@ -73,6 +79,7 @@ export function UpdateProjectFromJSONTyped(json: any, ignoreDiscriminator: boole
         'timeBudgetHours': json['timeBudgetHours'] == null ? undefined : json['timeBudgetHours'],
         'tagIds': json['tagIds'] == null ? undefined : new Set(json['tagIds']),
         'archived': json['archived'] == null ? undefined : json['archived'],
+        'flexEnabled': json['flexEnabled'] == null ? undefined : json['flexEnabled'],
     };
 }
 
@@ -92,6 +99,7 @@ export function UpdateProjectToJSONTyped(value?: UpdateProject | null, ignoreDis
         'timeBudgetHours': value['timeBudgetHours'],
         'tagIds': value['tagIds'] == null ? undefined : Array.from(value['tagIds'] as Set<any>),
         'archived': value['archived'],
+        'flexEnabled': value['flexEnabled'],
     };
 }
 

@@ -11,6 +11,7 @@ Name | Type
 `timeBudgetHours` | number
 `tagIds` | Set&lt;string&gt;
 `archived` | boolean
+`flexEnabled` | boolean
 
 ## Example
 
@@ -24,6 +25,7 @@ const example = {
   "timeBudgetHours": null,
   "tagIds": null,
   "archived": null,
+  "flexEnabled": null,
 } satisfies UpdateProject
 
 console.log(example)

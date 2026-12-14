@@ -45,7 +45,7 @@ TagOwner:
 TagOwnerKind:
   type: string
   description: The kind of item that owns an owned tag.
-  enum: [task, project]
+  enum: [task, project, project_flex_deposit, project_flex_withdrawal]
 
 CreateTag:
   type: object

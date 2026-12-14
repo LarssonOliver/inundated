@@ -44,6 +44,10 @@ func (p *ProjectHandler) CreateProject(ctx context.Context, request api.CreatePr
 		project.TagIds = *request.Body.TagIds
 	}
 
+	if request.Body.FlexEnabled != nil {
+		project.FlexEnabled = *request.Body.FlexEnabled
+	}
+
 	reply, err := p.svc.CreateProject(ctx, project)
 
 	if errors.Is(err, model.ErrInvalidArgument) || errors.Is(err, model.ErrInvalidReference) {
@@ -73,8 +77,9 @@ func (p *ProjectHandler) DeleteProject(ctx context.Context, request api.DeletePr
 // GetProject implements [api.ProjectHandler].
 func (p *ProjectHandler) GetProject(ctx context.Context, request api.GetProjectRequestObject) (api.GetProjectResponseObject, error) {
 	includes := service.ProjectServiceGetIncludes{
-		TotalTime: hasInclude(request.Params.Include, api.GetProjectParamsIncludeTotalTimeMs),
-		TaskTime:  hasInclude(request.Params.Include, api.GetProjectParamsIncludeTaskTimeMs),
+		TotalTime:   hasInclude(request.Params.Include, api.GetProjectParamsIncludeTotalTimeMs),
+		TaskTime:    hasInclude(request.Params.Include, api.GetProjectParamsIncludeTaskTimeMs),
+		FlexBalance: hasInclude(request.Params.Include, api.GetProjectParamsIncludeFlexBalanceMs),
 	}
 
 	reply, err := p.svc.GetProject(ctx, request.ProjectId, &includes)
@@ -95,6 +100,11 @@ func (p *ProjectHandler) GetProject(ctx context.Context, request api.GetProjectR
 	if includes.TaskTime && reply.TaskTime != nil {
 		taskTimeMs := int(reply.TaskTime.Milliseconds())
 		apiProject.TaskTimeMs = &taskTimeMs
+	}
+
+	if includes.FlexBalance && reply.Flex != nil && reply.Flex.Balance != nil {
+		flexBalanceMs := int(reply.Flex.Balance.Milliseconds())
+		apiProject.FlexBalanceMs = &flexBalanceMs
 	}
 
 	return api.GetProject200JSONResponse(apiProject), nil
@@ -166,6 +176,10 @@ func (p *ProjectHandler) UpdateProject(ctx context.Context, request api.UpdatePr
 
 	if request.Body.Archived != nil {
 		project.Archived = *request.Body.Archived
+	}
+
+	if request.Body.FlexEnabled != nil {
+		project.FlexEnabled = *request.Body.FlexEnabled
 	}
 
 	reply, err := p.svc.UpdateProject(ctx, project)
@@ -257,6 +271,11 @@ func projectToAPI(project model.Project) api.Project {
 		TimeBudgetHours: utils.DurationToFloatHours(project.TimeBudget),
 		Archived:        project.Archived,
 		ArchivedAt:      project.ArchivedAt,
+		FlexEnabled:     project.FlexEnabled,
+	}
+	if project.Flex != nil {
+		apiProject.FlexDepositTagId = &project.Flex.DepositTagId
+		apiProject.FlexWithdrawalTagId = &project.Flex.WithdrawalTagId
 	}
 	if len(project.TagIds) > 0 {
 		apiProject.TagIds = &project.TagIds
