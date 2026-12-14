@@ -76,6 +76,14 @@ describe("tagOwners", () => {
       spec: { kind: "project_flex_withdrawal" },
       name: "Acme",
     });
+    expect(parseOwnerQuery("−Acme")).toMatchObject({
+      spec: { kind: "project_flex_withdrawal" },
+      name: "Acme",
+    });
+  });
+
+  it("shows a withdrawal tag with a minus sign rather than a hyphen", () => {
+    expect(tagOwnerSpecs.project_flex_withdrawal.prefix).toBe("−");
   });
 
   it("sends a flex tag to its project, and lets none of them be created from a picker", () => {

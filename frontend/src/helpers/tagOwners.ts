@@ -14,6 +14,8 @@ export interface TagOwnerSpec {
   kind: TagOwnerKind;
   /** Shown before the tag's name, and typed first in a tag picker to search only this kind. */
   prefix: string;
+  /** Also accepted in place of prefix in a tag picker, for a prefix that isn't on a keyboard. */
+  typedPrefix?: string;
   /** What the owner is called, e.g. in "Create task ...". */
   noun: string;
   /**
@@ -78,7 +80,9 @@ export const tagOwnerSpecs: Record<TagOwnerKind, TagOwnerSpec> = {
   },
   project_flex_withdrawal: {
     kind: "project_flex_withdrawal",
-    prefix: "-",
+    // A hyphen is too thin to see in a dark project color.
+    prefix: "−",
+    typedPrefix: "-",
     noun: "flex withdrawal",
     derivesColor: false,
     colorsDerived: false,
@@ -131,8 +135,9 @@ export function parseOwnerQuery(
   const trimmed = query.trim();
   for (const kind of kinds) {
     const spec = tagOwnerSpecs[kind];
-    if (trimmed.startsWith(spec.prefix)) {
-      return { spec, name: trimmed.slice(spec.prefix.length).trim() };
+    const prefix = [spec.prefix, spec.typedPrefix].find((p) => p && trimmed.startsWith(p));
+    if (prefix) {
+      return { spec, name: trimmed.slice(prefix.length).trim() };
     }
   }
   return null;
