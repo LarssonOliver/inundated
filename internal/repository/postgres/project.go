@@ -194,6 +194,11 @@ func (r *PostgresStore) UpdateProject(ctx context.Context, scope model.OwnerScop
 		}
 		// Skipping an unchanged tag avoids locking it against the task
 		// tree changes that share-lock it (see refresh_task_effective_tags).
+		// Updating the owned tags in one unordered statement is deadlock-safe:
+		// FOR NO KEY UPDATE doesn't conflict with tagsInScope's FOR KEY SHARE,
+		// tasks can't carry flex tags so the task-tree trigger only share-locks
+		// the project tag, DeleteTag never locks owned tags, and DeleteProject,
+		// the only FOR UPDATE locker of owned tags, takes the project row first.
 		syncTags := `UPDATE tags SET name = $2, color = $3 WHERE id = ANY($1) AND (name, color) IS DISTINCT FROM ($2, $3)`
 		if _, err := q.Exec(ctx, syncTags, ownedTagIds, updated.Name, updated.Color); err != nil {
 			return fmt.Errorf("UpdateProject tag: %w", err)

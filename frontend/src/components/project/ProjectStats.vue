@@ -45,9 +45,9 @@
         <p class="stat-tile-label">Total this period</p>
       </div>
 
-      <div v-if="project.flexEnabled" class="stat-tile">
+      <div v-if="project.flexDepositTagId" class="stat-tile">
         <p class="stat-tile-value">{{ flexBalanceFormatted }}</p>
-        <p class="stat-tile-label">Flex balance</p>
+        <p class="stat-tile-label">Flex balance (all time)</p>
       </div>
 
       <UsageMeter

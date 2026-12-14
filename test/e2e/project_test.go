@@ -178,6 +178,11 @@ func TestProject_FlexAccount(t *testing.T) {
 		require.Equal(t, 200, resp.StatusCode())
 		return resp
 	}
+	plain, err := client.GetProjectWithResponse(ctx, project.Id, &GetProjectParams{})
+	require.NoError(t, err)
+	require.Equal(t, 200, plain.StatusCode())
+	require.Nil(t, plain.JSON200.FlexBalanceMs)
+
 	got := getBalance().JSON200
 	require.NotNil(t, got.TotalTimeMs)
 	require.Equal(t, 7200000, *got.TotalTimeMs)
@@ -189,6 +194,8 @@ func TestProject_FlexAccount(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, 200, resp.StatusCode())
 		require.Equal(t, enabled, resp.JSON200.FlexEnabled)
+		require.Equal(t, project.FlexDepositTagId, resp.JSON200.FlexDepositTagId)
+		require.Equal(t, project.FlexWithdrawalTagId, resp.JSON200.FlexWithdrawalTagId)
 
 		got = getBalance().JSON200
 		require.NotNil(t, got.FlexBalanceMs)

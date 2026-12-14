@@ -27,6 +27,8 @@ const project: Project = {
   tagIds: new Set(),
   archived: false,
   flexEnabled: true,
+  flexDepositTagId: "d1",
+  flexWithdrawalTagId: "w1",
   flexBalanceMs: -7200000,
 };
 
@@ -43,7 +45,7 @@ async function mountStats(overrides: Partial<Project>) {
 test("shows a negative flex balance with a minus sign", async () => {
   const wrapper = await mountStats({});
 
-  expect(wrapper.text()).toContain("Flex balance");
+  expect(wrapper.text()).toContain("Flex balance (all time)");
   expect(wrapper.text()).toContain("−2h");
   expect(wrapper.text()).not.toContain("−−");
 });
@@ -61,8 +63,19 @@ test("shows a dash rather than zero while the balance is unknown", async () => {
   expect(wrapper.text()).toContain("–");
 });
 
-test("shows no flex balance unless flex is enabled", async () => {
+test("keeps showing the flex balance after flex is turned off", async () => {
   const wrapper = await mountStats({ flexEnabled: false });
+
+  expect(wrapper.text()).toContain("Flex balance (all time)");
+  expect(wrapper.text()).toContain("−2h");
+});
+
+test("shows no flex balance for a project without flex tags", async () => {
+  const wrapper = await mountStats({
+    flexEnabled: false,
+    flexDepositTagId: undefined,
+    flexWithdrawalTagId: undefined,
+  });
 
   expect(wrapper.text()).not.toContain("Flex balance");
 });
