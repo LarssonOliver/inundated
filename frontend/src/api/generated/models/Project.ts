@@ -68,6 +68,30 @@ export interface Project {
      */
     taskTimeMs?: number;
     /**
+     * Whether the project is a flex account. Enabling it gives the project two owned tags, one for deposits and one for withdrawals. Disabling it keeps the tags and the history.
+     * @type {boolean}
+     * @memberof Project
+     */
+    flexEnabled: boolean;
+    /**
+     * The tag whose time spans add to the flex balance. Set once flex was ever enabled.
+     * @type {string}
+     * @memberof Project
+     */
+    flexDepositTagId?: string;
+    /**
+     * The tag whose time spans subtract from the flex balance. Set once flex was ever enabled.
+     * @type {string}
+     * @memberof Project
+     */
+    flexWithdrawalTagId?: string;
+    /**
+     * Deposit time minus withdrawal time, negative when more was withdrawn than deposited. Only present when requested with include=flexBalanceMs.
+     * @type {number}
+     * @memberof Project
+     */
+    readonly flexBalanceMs?: number;
+    /**
      * Whether this project is archived. Archived projects are hidden from list views by default and excluded from search/pickers, but keep their history and can still be fetched, edited, or deleted directly.
      * @type {boolean}
      * @memberof Project
@@ -89,6 +113,7 @@ export function instanceOfProject(value: object): value is Project {
     if (!('tagId' in value) || value['tagId'] === undefined) return false;
     if (!('name' in value) || value['name'] === undefined) return false;
     if (!('color' in value) || value['color'] === undefined) return false;
+    if (!('flexEnabled' in value) || value['flexEnabled'] === undefined) return false;
     if (!('archived' in value) || value['archived'] === undefined) return false;
     return true;
 }
@@ -111,6 +136,10 @@ export function ProjectFromJSONTyped(json: any, ignoreDiscriminator: boolean): P
         'tagIds': json['tagIds'] == null ? undefined : new Set(json['tagIds']),
         'totalTimeMs': json['totalTimeMs'] == null ? undefined : json['totalTimeMs'],
         'taskTimeMs': json['taskTimeMs'] == null ? undefined : json['taskTimeMs'],
+        'flexEnabled': json['flexEnabled'],
+        'flexDepositTagId': json['flexDepositTagId'] == null ? undefined : json['flexDepositTagId'],
+        'flexWithdrawalTagId': json['flexWithdrawalTagId'] == null ? undefined : json['flexWithdrawalTagId'],
+        'flexBalanceMs': json['flexBalanceMs'] == null ? undefined : json['flexBalanceMs'],
         'archived': json['archived'],
         'archivedAt': json['archivedAt'] == null ? undefined : (new Date(json['archivedAt'])),
     };
@@ -120,7 +149,7 @@ export function ProjectToJSON(json: any): Project {
     return ProjectToJSONTyped(json, false);
 }
 
-export function ProjectToJSONTyped(value?: Omit<Project, 'archivedAt'> | null, ignoreDiscriminator: boolean = false): any {
+export function ProjectToJSONTyped(value?: Omit<Project, 'flexBalanceMs'|'archivedAt'> | null, ignoreDiscriminator: boolean = false): any {
     if (value == null) {
         return value;
     }
@@ -135,6 +164,9 @@ export function ProjectToJSONTyped(value?: Omit<Project, 'archivedAt'> | null, i
         'tagIds': value['tagIds'] == null ? undefined : Array.from(value['tagIds'] as Set<any>),
         'totalTimeMs': value['totalTimeMs'],
         'taskTimeMs': value['taskTimeMs'],
+        'flexEnabled': value['flexEnabled'],
+        'flexDepositTagId': value['flexDepositTagId'],
+        'flexWithdrawalTagId': value['flexWithdrawalTagId'],
         'archived': value['archived'],
     };
 }

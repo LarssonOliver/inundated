@@ -404,6 +404,7 @@ export class ProjectsApi extends runtime.BaseAPI {
  */
 export const GetProjectIncludeEnum = {
     TotalTimeMs: 'totalTimeMs',
-    TaskTimeMs: 'taskTimeMs'
+    TaskTimeMs: 'taskTimeMs',
+    FlexBalanceMs: 'flexBalanceMs'
 } as const;
 export type GetProjectIncludeEnum = typeof GetProjectIncludeEnum[keyof typeof GetProjectIncludeEnum];

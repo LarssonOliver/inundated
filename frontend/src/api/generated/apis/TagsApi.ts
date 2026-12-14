@@ -426,6 +426,8 @@ export const ListTagsKindEnum = {
     Label: 'label',
     Task: 'task',
     Project: 'project',
+    ProjectFlexDeposit: 'project_flex_deposit',
+    ProjectFlexWithdrawal: 'project_flex_withdrawal',
     All: 'all'
 } as const;
 export type ListTagsKindEnum = typeof ListTagsKindEnum[keyof typeof ListTagsKindEnum];

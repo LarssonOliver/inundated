@@ -7,6 +7,7 @@ describe("projectMapper", () => {
   describe("fromApi", () => {
     it("maps a full API Project to a domain Project", () => {
       const apiProject: Api.Project = {
+        flexEnabled: false,
         id: "550e8400-e29b-41d4-a716-446655440000",
         tagId: "tag-550e8400-e29b-41d4-a716-446655440000",
         name: "My Project",
@@ -39,6 +40,7 @@ describe("projectMapper", () => {
 
     it("maps missing tagIds to an empty Set", () => {
       const apiProject: Api.Project = {
+        flexEnabled: false,
         id: "550e8400-e29b-41d4-a716-446655440001",
         tagId: "tag-550e8400-e29b-41d4-a716-446655440001",
         name: "No Tags",

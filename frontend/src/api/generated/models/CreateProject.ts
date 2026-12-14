@@ -43,6 +43,12 @@ export interface CreateProject {
      * @memberof CreateProject
      */
     tagIds?: Set<string>;
+    /**
+     * 
+     * @type {boolean}
+     * @memberof CreateProject
+     */
+    flexEnabled?: boolean;
 }
 
 /**
@@ -68,6 +74,7 @@ export function CreateProjectFromJSONTyped(json: any, ignoreDiscriminator: boole
         'color': json['color'],
         'timeBudgetHours': json['timeBudgetHours'] == null ? undefined : json['timeBudgetHours'],
         'tagIds': json['tagIds'] == null ? undefined : new Set(json['tagIds']),
+        'flexEnabled': json['flexEnabled'] == null ? undefined : json['flexEnabled'],
     };
 }
 
@@ -86,6 +93,7 @@ export function CreateProjectToJSONTyped(value?: CreateProject | null, ignoreDis
         'color': value['color'],
         'timeBudgetHours': value['timeBudgetHours'],
         'tagIds': value['tagIds'] == null ? undefined : Array.from(value['tagIds'] as Set<any>),
+        'flexEnabled': value['flexEnabled'],
     };
 }
 

@@ -20,7 +20,7 @@ projectIncludeQuery:
   in: query
   description: >
     Comma-separated list of optional computed fields to include.
-    Supported values: totalTimeMs, taskTimeMs
+    Supported values: totalTimeMs, taskTimeMs, flexBalanceMs
   required: false
   style: form
   explode: false
@@ -31,6 +31,7 @@ projectIncludeQuery:
       enum:
         - totalTimeMs
         - taskTimeMs
+        - flexBalanceMs
     uniqueItems: true
 
 interval:
@@ -214,7 +215,8 @@ tagKindQuery:
   required: false
   description: >
     Which kinds of tags to return, comma-separated: regular tags (label),
-    the tags owned by one kind of item (task or project, see TagOwnerKind),
+    the tags owned by one kind of item (task, project, project_flex_deposit or
+    project_flex_withdrawal, see TagOwnerKind),
     or every tag (all). Defaults to label. Several kinds take turns filling
     each page, the first tag of each kind by name, then the second of each,
     and so on, so one kind's matches can't crowd another's out.
@@ -224,6 +226,12 @@ tagKindQuery:
     type: array
     items:
       type: string
-      enum: [label, task, project, all]
+      enum:
+        - label
+        - task
+        - project
+        - project_flex_deposit
+        - project_flex_withdrawal
+        - all
     uniqueItems: true
     default: [label]

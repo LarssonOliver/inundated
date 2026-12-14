@@ -678,3 +678,93 @@ func TestProjectHandler_InvalidReferenceMapsTo400(t *testing.T) {
 		assert.IsType(t, api.UpdateProject400Response{}, got)
 	})
 }
+
+func TestProjectHandler_FlexCreatePassesFlexEnabled(t *testing.T) {
+	var created model.Project
+	svc := &service.ProjectServiceMock{
+		CreateFn: func(ctx context.Context, project model.Project) (model.Project, error) {
+			created = project
+			return project, nil
+		},
+	}
+	flexEnabled := true
+
+	_, err := handlers.NewProjectHandler(svc).CreateProject(context.Background(), api.CreateProjectRequestObject{
+		Body: &api.CreateProject{Name: "Flex", Color: "#123456", FlexEnabled: &flexEnabled},
+	})
+
+	require.NoError(t, err)
+	require.True(t, created.FlexEnabled)
+}
+
+func TestProjectHandler_FlexUpdateIsPatch(t *testing.T) {
+	var updated model.Project
+	svc := &service.ProjectServiceMock{
+		GetFn: func(ctx context.Context, id uuid.UUID, i *service.ProjectServiceGetIncludes) (model.Project, error) {
+			return model.Project{Id: id, Name: "Flex", Color: "#123456", FlexEnabled: true}, nil
+		},
+		UpdateFn: func(ctx context.Context, project model.Project) (model.Project, error) {
+			updated = project
+			return project, nil
+		},
+	}
+	handler := handlers.NewProjectHandler(svc)
+	newName := "Renamed"
+	disabled := false
+
+	_, err := handler.UpdateProject(context.Background(), api.UpdateProjectRequestObject{
+		ProjectId: uuid.New(),
+		Body:      &api.UpdateProject{Name: &newName},
+	})
+	require.NoError(t, err)
+	require.True(t, updated.FlexEnabled)
+
+	_, err = handler.UpdateProject(context.Background(), api.UpdateProjectRequestObject{
+		ProjectId: uuid.New(),
+		Body:      &api.UpdateProject{FlexEnabled: &disabled},
+	})
+	require.NoError(t, err)
+	require.False(t, updated.FlexEnabled)
+}
+
+func TestProjectHandler_FlexMapping(t *testing.T) {
+	depositTagId := uuid.New()
+	withdrawalTagId := uuid.New()
+	balance := -2 * time.Hour
+	var gotIncludes *service.ProjectServiceGetIncludes
+	svc := &service.ProjectServiceMock{
+		GetFn: func(ctx context.Context, id uuid.UUID, i *service.ProjectServiceGetIncludes) (model.Project, error) {
+			gotIncludes = i
+			return model.Project{
+				Id:          id,
+				Name:        "Flex",
+				Color:       "#123456",
+				FlexEnabled: true,
+				Flex: &model.ProjectFlex{
+					DepositTagId:    depositTagId,
+					WithdrawalTagId: withdrawalTagId,
+					Balance:         &balance,
+				},
+			}, nil
+		},
+	}
+	handler := handlers.NewProjectHandler(svc)
+
+	withoutInclude, err := handler.GetProject(context.Background(), api.GetProjectRequestObject{ProjectId: uuid.New()})
+	require.NoError(t, err)
+	got := withoutInclude.(api.GetProject200JSONResponse)
+	require.True(t, got.FlexEnabled)
+	require.Equal(t, &depositTagId, got.FlexDepositTagId)
+	require.Equal(t, &withdrawalTagId, got.FlexWithdrawalTagId)
+
+	include := []string{"flexBalanceMs"}
+	withInclude, err := handler.GetProject(context.Background(), api.GetProjectRequestObject{
+		ProjectId: uuid.New(),
+		Params:    api.GetProjectParams{Include: &include},
+	})
+	require.NoError(t, err)
+	require.True(t, gotIncludes.FlexBalance)
+	got = withInclude.(api.GetProject200JSONResponse)
+	require.NotNil(t, got.FlexBalanceMs)
+	require.Equal(t, -7200000, *got.FlexBalanceMs)
+}

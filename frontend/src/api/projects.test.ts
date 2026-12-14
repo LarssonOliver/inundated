@@ -31,13 +31,22 @@ describe("projects API", () => {
         {
           id: "1",
           tagId: "tag-1",
+          flexEnabled: false,
           name: "A",
           color: "#111",
           timeBudgetHours: 2,
           tagIds: new Set(["2"]),
           archived: false,
         },
-        { id: "2", tagId: "tag-2", name: "B", color: "#222", tagIds: new Set(), archived: false },
+        {
+          flexEnabled: false,
+          id: "2",
+          tagId: "tag-2",
+          name: "B",
+          color: "#222",
+          tagIds: new Set(),
+          archived: false,
+        },
       ],
       pagination: { limit: 50, offset: 0, total: 2 },
     });
@@ -67,6 +76,7 @@ describe("projects API", () => {
         {
           id: "1",
           tagId: "tag-1",
+          flexEnabled: false,
           name: "A",
           color: "#111",
           timeBudgetHours: 2,
@@ -116,6 +126,7 @@ describe("projects API", () => {
     api.getProject.mockResolvedValue({
       id: "abc",
       tagId: "tag-abc",
+      flexEnabled: false,
       name: "Test",
       color: "#fff",
       tagIds: new Set(),
@@ -141,6 +152,7 @@ describe("projects API", () => {
     api.createProject.mockResolvedValue({
       id: "new-id",
       tagId: "tag-new-id",
+      flexEnabled: false,
       name: "New",
       color: "#000",
       tagIds: new Set(),
@@ -173,6 +185,7 @@ describe("projects API", () => {
     api.updateProject.mockResolvedValue({
       id: "1",
       tagId: "tag-1",
+      flexEnabled: false,
       name: "Updated",
       color: "#123",
       archived: false,
@@ -202,6 +215,7 @@ describe("projects API", () => {
     api.updateProject.mockResolvedValue({
       id: "1",
       tagId: "tag-1",
+      flexEnabled: false,
       name: "Updated",
       color: "#123",
       archived: true,
