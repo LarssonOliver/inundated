@@ -212,10 +212,10 @@ function createProjectsStore(api: ProjectsApi, now: () => number = () => Date.no
     }
 
     /**
-     * Deletes a project by its ID, along with its project tag. The server
-     * refuses (409) when time is logged under its project tag; archive it
-     * instead. The cached copy of its project tag is dropped, and its
-     * tasks' tags are refreshed.
+     * Deletes a project by its ID, along with its project and flex tags. The
+     * server refuses (409) when time is logged under any of them; archive it
+     * instead. The cached copies of those tags are dropped, and its tasks'
+     * tags are refreshed.
      *
      * @param id - The ID of the project to delete.
      *
