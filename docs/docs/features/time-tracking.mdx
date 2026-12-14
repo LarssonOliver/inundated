@@ -55,6 +55,28 @@ pickers without deleting their history.
 Time logged on a [task](/docs/features/tasks) also counts toward the task's
 tags and projects.
 
+### Flex accounts
+
+A project can also track a running balance. Turn on **Flex account** in the
+project's edit form and it gets two tags named after the project, which
+follow its name and color:
+
+- `+Name` for deposits, and
+- `-Name` for withdrawals.
+
+Type `+` or `-` in a time entry's tag field to list flex tags, the same way
+`@` lists projects. Flex tags can't be created from the tag field; only the
+toggle creates them.
+
+Time on `+Name` counts toward the project's total time, like `@Name`. Time
+on `-Name` doesn't. The project page shows a **Flex balance**: deposits minus
+withdrawals, which can be negative.
+
+Flex tags only go on time entries, not on tasks or projects. Turning the
+toggle off archives both tags, so they can't be added to new entries, but
+their history is kept. Turning it back on restores them with the same
+balance.
+
 ## Display settings
 
 Per-scope settings (under **Settings** in the app) control how times and
