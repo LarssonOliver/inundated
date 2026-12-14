@@ -56,6 +56,12 @@ test("shows a positive flex balance with a plus sign", async () => {
   expect(wrapper.text()).toContain("+1h 30m");
 });
 
+test("shows no sign on a balance too small to show", async () => {
+  const wrapper = await mountStats({ flexBalanceMs: -500 });
+
+  expect(wrapper.findAll(".stat-tile-value")[1].text()).toBe("0s");
+});
+
 test("shows a dash rather than zero while the balance is unknown", async () => {
   const wrapper = await mountStats({ flexBalanceMs: undefined });
 

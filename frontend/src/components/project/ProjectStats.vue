@@ -158,12 +158,14 @@ const periodTotalFormatted = computed(() =>
   formatDuration(periodTotalHours.value * 3600000, durationFormat.value),
 );
 
-// formatDuration only handles non-negative durations, so the sign is added here.
+// formatDuration only handles non-negative durations, so the sign is added
+// here, and left off a balance too small to show (e.g. "00:00").
 const flexBalanceFormatted = computed(() => {
   const balanceMs = props.project.flexBalanceMs;
   if (balanceMs === undefined) return "–";
-  const sign = balanceMs < 0 ? "−" : balanceMs > 0 ? "+" : "";
-  return sign + formatDuration(Math.abs(balanceMs), durationFormat.value);
+  const formatted = formatDuration(Math.abs(balanceMs), durationFormat.value);
+  if (formatted === formatDuration(0, durationFormat.value)) return formatted;
+  return (balanceMs < 0 ? "−" : "+") + formatted;
 });
 
 const hasBudget = computed(
