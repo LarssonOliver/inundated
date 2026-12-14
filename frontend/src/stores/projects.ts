@@ -6,6 +6,8 @@ import { acceptHMRUpdate } from "pinia";
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
 
+const flexOwnerKinds = ["project_flex_deposit", "project_flex_withdrawal"] as const;
+
 function copyProject(project: Project): Project {
   return {
     ...project,
@@ -205,6 +207,7 @@ function createProjectsStore(api: ProjectsApi, now: () => number = () => Date.no
       const updated = await api.updateProject(id, fields);
       projects.value.set(updated.id, updated);
       void useTagsStore().ownerWritten({ owner: { kind: "project", id }, tagId: updated.tagId });
+      flexTagsWritten(id, updated);
       return copyProject(updated);
     }
 
@@ -222,6 +225,21 @@ function createProjectsStore(api: ProjectsApi, now: () => number = () => Date.no
       await api.deleteProject(id);
       projects.value.delete(id);
       void useTagsStore().ownerWritten({ owner: { kind: "project", id }, deleted: true });
+      for (const kind of flexOwnerKinds) {
+        void useTagsStore().ownerWritten({ owner: { kind, id }, deleted: true });
+      }
+    }
+
+    // A project's flex tags take their name and color from it and are
+    // archived while flex is off, so a write to it can leave cached ones stale.
+    function flexTagsWritten(projectId: string, project: Project): void {
+      const tagIds = {
+        project_flex_deposit: project.flexDepositTagId,
+        project_flex_withdrawal: project.flexWithdrawalTagId,
+      } as const;
+      for (const kind of flexOwnerKinds) {
+        void useTagsStore().ownerWritten({ owner: { kind, id: projectId }, tagId: tagIds[kind] });
+      }
     }
 
     async function fetchProjectStats(

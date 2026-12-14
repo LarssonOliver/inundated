@@ -54,6 +54,13 @@ test("shows a positive flex balance with a plus sign", async () => {
   expect(wrapper.text()).toContain("+1h 30m");
 });
 
+test("shows a dash rather than zero while the balance is unknown", async () => {
+  const wrapper = await mountStats({ flexBalanceMs: undefined });
+
+  expect(wrapper.findAll(".stat-tile-value")[1].text()).toBe("–");
+  expect(wrapper.text()).toContain("–");
+});
+
 test("shows no flex balance unless flex is enabled", async () => {
   const wrapper = await mountStats({ flexEnabled: false });
 

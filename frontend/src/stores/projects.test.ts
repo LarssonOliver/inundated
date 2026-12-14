@@ -46,9 +46,31 @@ describe("projects store", () => {
     const store = useStore();
     await store.updateProject(project({ name: "Renamed" }));
 
-    expect(ownerWritten).toHaveBeenCalledExactlyOnceWith({
+    expect(ownerWritten).toHaveBeenCalledWith({
       owner: { kind: "project", id: "p1" },
       tagId: "own",
+    });
+  });
+
+  it("refreshes the project's flex tags after updating a project", async () => {
+    api.updateProject.mockResolvedValue({
+      ...project({ name: "Renamed", flexEnabled: false }),
+      tagId: "own",
+      flexDepositTagId: "plus",
+      flexWithdrawalTagId: "minus",
+    });
+
+    const store = useStore();
+    await store.updateProject(project({ name: "Renamed", flexEnabled: false }));
+
+    expect(ownerWritten).toHaveBeenCalledTimes(3);
+    expect(ownerWritten).toHaveBeenCalledWith({
+      owner: { kind: "project_flex_deposit", id: "p1" },
+      tagId: "plus",
+    });
+    expect(ownerWritten).toHaveBeenCalledWith({
+      owner: { kind: "project_flex_withdrawal", id: "p1" },
+      tagId: "minus",
     });
   });
 
@@ -58,8 +80,16 @@ describe("projects store", () => {
     const store = useStore();
     await store.deleteProject("p1");
 
-    expect(ownerWritten).toHaveBeenCalledExactlyOnceWith({
+    expect(ownerWritten).toHaveBeenCalledWith({
       owner: { kind: "project", id: "p1" },
+      deleted: true,
+    });
+    expect(ownerWritten).toHaveBeenCalledWith({
+      owner: { kind: "project_flex_deposit", id: "p1" },
+      deleted: true,
+    });
+    expect(ownerWritten).toHaveBeenCalledWith({
+      owner: { kind: "project_flex_withdrawal", id: "p1" },
       deleted: true,
     });
   });

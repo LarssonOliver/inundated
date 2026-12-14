@@ -202,6 +202,7 @@ function setTaskTag(tagId: string, present: boolean): Promise<void> {
       ...updated,
       totalTimeMs: saved.value.totalTimeMs,
       taskTimeMs: saved.value.taskTimeMs,
+      flexBalanceMs: saved.value.flexBalanceMs,
     };
     draft.value.tagIds = withTag(draft.value.tagIds, tagId, present);
     try {

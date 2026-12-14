@@ -160,7 +160,8 @@ const periodTotalFormatted = computed(() =>
 
 // formatDuration only handles non-negative durations, so the sign is added here.
 const flexBalanceFormatted = computed(() => {
-  const balanceMs = props.project.flexBalanceMs ?? 0;
+  const balanceMs = props.project.flexBalanceMs;
+  if (balanceMs === undefined) return "–";
   const sign = balanceMs < 0 ? "−" : balanceMs > 0 ? "+" : "";
   return sign + formatDuration(Math.abs(balanceMs), durationFormat.value);
 });
