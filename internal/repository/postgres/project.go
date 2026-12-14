@@ -19,20 +19,17 @@ func (r *PostgresStore) GetProject(ctx context.Context, scope model.OwnerScope, 
 
 	ownerSQL, args := ownerPredicate("user_id", scope, []any{id})
 	q := `
-		SELECT id, name, color, time_budget, user_id, archived_at, tag_id
+		SELECT ` + projectColumnsSQL + `
 		FROM projects
 		WHERE id = $1 AND deleted_at IS NULL AND ` + ownerSQL
 
-	var p model.Project
-	var archivedAt *time.Time
-	err := r.db.QueryRow(ctx, q, args...).Scan(&p.Id, &p.Name, &p.Color, &p.TimeBudget, &p.UserId, &archivedAt, &p.TagId)
+	p, err := scanProject(r.db.QueryRow(ctx, q, args...))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return model.Project{}, fmt.Errorf("GetProject %s: %w", id, model.ErrNotFound)
 	}
 	if err != nil {
 		return model.Project{}, fmt.Errorf("GetProject: %w", err)
 	}
-	p.SetArchivedAt(archivedAt)
 
 	p.TagIds, err = r.projectTagIds(ctx, r.db, id)
 	if err != nil {
@@ -57,7 +54,7 @@ func (r *PostgresStore) ListProjects(ctx context.Context, scope model.OwnerScope
 
 	dataOwnerSQL, args := ownerPredicate("user_id", scope, []any{params.Limit, params.Offset})
 	dataQ := `
-		SELECT id, name, color, time_budget, user_id, archived_at, tag_id
+		SELECT ` + projectColumnsSQL + `
 		FROM projects
 		WHERE deleted_at IS NULL AND ` + archivedSQL + dataOwnerSQL + `
 		ORDER BY archived_at IS NOT NULL, archived_at DESC, lower(name) COLLATE "C", name COLLATE "C", id
@@ -72,12 +69,10 @@ func (r *PostgresStore) ListProjects(ctx context.Context, scope model.OwnerScope
 	var projects []model.Project
 
 	for rows.Next() {
-		var p model.Project
-		var archivedAt *time.Time
-		if err := rows.Scan(&p.Id, &p.Name, &p.Color, &p.TimeBudget, &p.UserId, &archivedAt, &p.TagId); err != nil {
+		p, err := scanProject(rows)
+		if err != nil {
 			return model.Page[model.Project]{}, fmt.Errorf("ListProjects scan: %w", err)
 		}
-		p.SetArchivedAt(archivedAt)
 		projects = append(projects, p)
 	}
 
@@ -124,21 +119,26 @@ func (r *PostgresStore) CreateProject(ctx context.Context, scope model.OwnerScop
 			return fmt.Errorf("CreateProject: %w", model.ErrInvalidReference)
 		}
 
-		// The project tag's name and color follow the project's.
-		tagId := uuid.New()
-		if _, err := q.Exec(ctx,
-			`INSERT INTO tags (id, name, color, user_id) VALUES ($1, $2, $3, $4)`,
-			tagId, project.Name, project.Color, scope.UserID(),
-		); err != nil {
+		tagId, err := insertProjectOwnedTag(ctx, q, scope, project)
+		if err != nil {
 			return fmt.Errorf("CreateProject tag: %w", err)
 		}
+		var depositTagId, withdrawalTagId *uuid.UUID
+		if project.FlexEnabled {
+			flex, err := insertFlexTags(ctx, q, scope, project)
+			if err != nil {
+				return fmt.Errorf("CreateProject flex tags: %w", err)
+			}
+			depositTagId, withdrawalTagId = &flex.DepositTagId, &flex.WithdrawalTagId
+		}
 
-		const insert = `
-			INSERT INTO projects (id, name, color, time_budget, user_id, tag_id)
-			VALUES ($1, $2, $3, $4, $5, $6)
-			RETURNING id, name, color, time_budget, user_id, tag_id`
-		if err := q.QueryRow(ctx, insert, project.Id, project.Name, project.Color, project.TimeBudget, scope.UserID(), tagId).
-			Scan(&created.Id, &created.Name, &created.Color, &created.TimeBudget, &created.UserId, &created.TagId); err != nil {
+		insert := `
+			INSERT INTO projects (id, name, color, time_budget, user_id, tag_id, flex_deposit_tag_id, flex_withdrawal_tag_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			RETURNING ` + projectColumnsSQL
+		created, err = scanProject(q.QueryRow(ctx, insert,
+			project.Id, project.Name, project.Color, project.TimeBudget, scope.UserID(), tagId, depositTagId, withdrawalTagId))
+		if err != nil {
 			return fmt.Errorf("CreateProject: %w", err)
 		}
 		return setLinkedTags(ctx, q, "project_tags", "project_id", created.Id, project.TagIds)
@@ -171,27 +171,48 @@ func (r *PostgresStore) UpdateProject(ctx context.Context, scope model.OwnerScop
 			return fmt.Errorf("UpdateProject: %w", model.ErrInvalidReference)
 		}
 
-		ownerSQL, args := ownerPredicate("user_id", scope, []any{project.Id, project.Name, project.Color, project.TimeBudget, project.Archived})
+		ownerSQL, args := ownerPredicate("user_id", scope, []any{project.Id, project.Name, project.Color, project.TimeBudget, project.Archived, project.FlexEnabled})
+		// Disabling flex only records when; the flex tags stay, archived,
+		// so the timespans carrying them keep them for when it's enabled
+		// again.
 		update := `
 			UPDATE projects SET name = $2, color = $3, time_budget = $4,
-				archived_at = CASE WHEN $5 THEN COALESCE(archived_at, now()) ELSE NULL END
+				archived_at = CASE WHEN $5 THEN COALESCE(archived_at, now()) ELSE NULL END,
+				flex_disabled_at = CASE WHEN $6 OR flex_deposit_tag_id IS NULL THEN NULL ELSE COALESCE(flex_disabled_at, now()) END
 			WHERE id = $1 AND deleted_at IS NULL AND ` + ownerSQL + `
-			RETURNING id, name, color, time_budget, user_id, archived_at, tag_id`
-		var archivedAt *time.Time
-		err = q.QueryRow(ctx, update, args...).
-			Scan(&updated.Id, &updated.Name, &updated.Color, &updated.TimeBudget, &updated.UserId, &archivedAt, &updated.TagId)
+			RETURNING ` + projectColumnsSQL
+		updated, err = scanProject(q.QueryRow(ctx, update, args...))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("UpdateProject %s: %w", project.Id, model.ErrNotFound)
 		}
 		if err != nil {
 			return fmt.Errorf("UpdateProject: %w", err)
 		}
-		updated.SetArchivedAt(archivedAt)
+		ownedTagIds := []uuid.UUID{updated.TagId}
+		if updated.Flex != nil {
+			ownedTagIds = append(ownedTagIds, updated.Flex.DepositTagId, updated.Flex.WithdrawalTagId)
+		}
 		// Skipping an unchanged tag avoids locking it against the task
 		// tree changes that share-lock it (see refresh_task_effective_tags).
-		syncTag := `UPDATE tags SET name = $2, color = $3 WHERE id = $1 AND (name, color) IS DISTINCT FROM ($2, $3)`
-		if _, err := q.Exec(ctx, syncTag, updated.TagId, updated.Name, updated.Color); err != nil {
+		syncTags := `UPDATE tags SET name = $2, color = $3 WHERE id = ANY($1) AND (name, color) IS DISTINCT FROM ($2, $3)`
+		if _, err := q.Exec(ctx, syncTags, ownedTagIds, updated.Name, updated.Color); err != nil {
 			return fmt.Errorf("UpdateProject tag: %w", err)
+		}
+		if project.FlexEnabled && updated.Flex == nil {
+			// The update above holds the project row, so no other enable
+			// can get here for it first.
+			flex, err := insertFlexTags(ctx, q, scope, updated)
+			if err != nil {
+				return fmt.Errorf("UpdateProject flex tags: %w", err)
+			}
+			if _, err := q.Exec(ctx,
+				`UPDATE projects SET flex_deposit_tag_id = $2, flex_withdrawal_tag_id = $3 WHERE id = $1`,
+				updated.Id, flex.DepositTagId, flex.WithdrawalTagId,
+			); err != nil {
+				return fmt.Errorf("UpdateProject flex tags: %w", err)
+			}
+			updated.Flex = &flex
+			updated.FlexEnabled = true
 		}
 		return setLinkedTags(ctx, q, "project_tags", "project_id", updated.Id, project.TagIds)
 	})
@@ -209,13 +230,14 @@ func (r *PostgresStore) DeleteProject(ctx context.Context, scope model.OwnerScop
 
 	ownerSQL, args := ownerPredicate("user_id", scope, []any{id})
 	lockProject := `
-		SELECT tag_id FROM projects
+		SELECT tag_id, flex_deposit_tag_id, flex_withdrawal_tag_id FROM projects
 		WHERE id = $1 AND deleted_at IS NULL AND ` + ownerSQL + `
 		FOR UPDATE`
 
 	return r.withTx(ctx, func(tx Querier) error {
 		var tagId uuid.UUID
-		err := tx.QueryRow(ctx, lockProject, args...).Scan(&tagId)
+		var depositTagId, withdrawalTagId *uuid.UUID
+		err := tx.QueryRow(ctx, lockProject, args...).Scan(&tagId, &depositTagId, &withdrawalTagId)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("DeleteProject %s: %w", id, model.ErrNotFound)
 		}
@@ -223,8 +245,13 @@ func (r *PostgresStore) DeleteProject(ctx context.Context, scope model.OwnerScop
 			return fmt.Errorf("DeleteProject: %w", err)
 		}
 
-		// Lock the project tag before checking for attributed time. A
-		// timespan or task attaching it locks it (see tagsInScope),
+		ownedTagIds := []uuid.UUID{tagId}
+		if depositTagId != nil && withdrawalTagId != nil {
+			ownedTagIds = append(ownedTagIds, *depositTagId, *withdrawalTagId)
+		}
+
+		// Lock the project's owned tags before checking for attributed
+		// time. A timespan or task attaching one locks it (see tagsInScope),
 		// as does a task tree change that makes it a task's effective tag
 		// (see refresh_task_effective_tags), so each of those either
 		// commits first and shows up below, or waits and then finds the
@@ -233,17 +260,18 @@ func (r *PostgresStore) DeleteProject(ctx context.Context, scope model.OwnerScop
 		// project tag, and deleting the tag drops it from every task's
 		// effective tags, so a timespan committing after this check counts
 		// toward nothing, just as if it had been logged after the delete.
-		// Locking only this tag, after the project row, keeps the order
-		// UpdateProject takes them in.
-		if _, err := tx.Exec(ctx, `SELECT id FROM tags WHERE id = $1 FOR UPDATE`, tagId); err != nil {
+		// Locking only these tags, after the project row, keeps the order
+		// UpdateProject takes them in, and locking them in id order keeps
+		// the order tagsInScope takes them in.
+		if _, err := tx.Exec(ctx, `SELECT id FROM tags WHERE id = ANY($1) ORDER BY id FOR UPDATE`, ownedTagIds); err != nil {
 			return fmt.Errorf("DeleteProject lock tag: %w", err)
 		}
 
-		// A project with time attributed to its project tag can only be
-		// archived: deleting the tag would leave that time counting toward
+		// A project with time attributed to its owned tags can only be
+		// archived: deleting them would leave that time counting toward
 		// nothing. Time reaching it only through its linked tags stays with
 		// those tags.
-		timespanOwnerSQL, checkArgs := ownerPredicate("t.user_id", scope, []any{[]uuid.UUID{tagId}})
+		timespanOwnerSQL, checkArgs := ownerPredicate("t.user_id", scope, []any{ownedTagIds})
 		var attributed bool
 		if err := tx.QueryRow(ctx, `
 			SELECT EXISTS (
@@ -261,12 +289,56 @@ func (r *PostgresStore) DeleteProject(ctx context.Context, scope model.OwnerScop
 		if _, err := tx.Exec(ctx, `UPDATE projects SET deleted_at = now() WHERE id = $1`, id); err != nil {
 			return fmt.Errorf("DeleteProject: %w", err)
 		}
-		// The project tag goes with its project.
-		if _, err := tx.Exec(ctx, `UPDATE tags SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL`, tagId); err != nil {
+		// The owned tags go with their project.
+		if _, err := tx.Exec(ctx, `UPDATE tags SET deleted_at = now() WHERE id = ANY($1) AND deleted_at IS NULL`, ownedTagIds); err != nil {
 			return fmt.Errorf("DeleteProject tag: %w", err)
 		}
 		return nil
 	})
+}
+
+const projectColumnsSQL = `id, name, color, time_budget, user_id, archived_at, tag_id,
+	flex_deposit_tag_id, flex_withdrawal_tag_id, flex_disabled_at`
+
+// scanProject scans a row of projectColumnsSQL.
+func scanProject(row pgx.Row) (model.Project, error) {
+	var p model.Project
+	var archivedAt, flexDisabledAt *time.Time
+	var depositTagId, withdrawalTagId *uuid.UUID
+	if err := row.Scan(&p.Id, &p.Name, &p.Color, &p.TimeBudget, &p.UserId, &archivedAt, &p.TagId,
+		&depositTagId, &withdrawalTagId, &flexDisabledAt); err != nil {
+		return model.Project{}, err
+	}
+	p.SetArchivedAt(archivedAt)
+	if depositTagId != nil && withdrawalTagId != nil {
+		p.Flex = &model.ProjectFlex{DepositTagId: *depositTagId, WithdrawalTagId: *withdrawalTagId}
+		p.FlexEnabled = flexDisabledAt == nil
+	}
+	return p, nil
+}
+
+// insertProjectOwnedTag inserts a tag owned by project, whose name and
+// color follow the project's, and returns its id.
+func insertProjectOwnedTag(ctx context.Context, q Querier, scope model.OwnerScope, project model.Project) (uuid.UUID, error) {
+	id := uuid.New()
+	_, err := q.Exec(ctx,
+		`INSERT INTO tags (id, name, color, user_id) VALUES ($1, $2, $3, $4)`,
+		id, project.Name, project.Color, scope.UserID(),
+	)
+	return id, err
+}
+
+// insertFlexTags inserts project's flex deposit and withdrawal tags.
+func insertFlexTags(ctx context.Context, q Querier, scope model.OwnerScope, project model.Project) (model.ProjectFlex, error) {
+	depositTagId, err := insertProjectOwnedTag(ctx, q, scope, project)
+	if err != nil {
+		return model.ProjectFlex{}, err
+	}
+	withdrawalTagId, err := insertProjectOwnedTag(ctx, q, scope, project)
+	if err != nil {
+		return model.ProjectFlex{}, err
+	}
+	return model.ProjectFlex{DepositTagId: depositTagId, WithdrawalTagId: withdrawalTagId}, nil
 }
 
 // projectTagIds returns the live tag IDs linked to a project (see

@@ -82,9 +82,10 @@ func (t *MemoryStore) GetTag(ctx context.Context, scope model.OwnerScope, id uui
 // tagLookup indexes tags and their owners by id, so viewing many tags
 // doesn't rescan every slice for each one.
 type tagLookup struct {
-	tags     map[uuid.UUID]model.Tag
-	tasks    map[uuid.UUID]model.Task
-	projects map[uuid.UUID]model.Project
+	tags           map[uuid.UUID]model.Tag
+	tasks          map[uuid.UUID]model.Task
+	projects       map[uuid.UUID]model.Project
+	flexDisabledAt map[uuid.UUID]time.Time
 }
 
 // newTagLookup indexes t's tags and their owners. Callers must hold t.mu.
@@ -93,6 +94,8 @@ func (t *MemoryStore) newTagLookup() tagLookup {
 		tags:     make(map[uuid.UUID]model.Tag, len(t.tags)),
 		tasks:    make(map[uuid.UUID]model.Task, len(t.tasks)),
 		projects: make(map[uuid.UUID]model.Project, len(t.projects)),
+		// Read only, under the caller's lock.
+		flexDisabledAt: t.flexDisabledAt,
 	}
 	for _, tag := range t.tags {
 		l.tags[tag.Id] = tag
@@ -107,7 +110,8 @@ func (t *MemoryStore) newTagLookup() tagLookup {
 }
 
 // view returns tag as readers see it: an owned tag takes its archived
-// state from its owner (a task tag is archived while its task is closed).
+// state from its owner (a task tag is archived while its task is closed,
+// a flex tag while its project is archived or has flex disabled).
 func (l tagLookup) view(tag model.Tag) model.Tag {
 	if tag.Owner == nil {
 		return tag
@@ -120,6 +124,14 @@ func (l tagLookup) view(tag model.Tag) model.Tag {
 	case model.TagOwnerProject:
 		if project, ok := l.projects[tag.Owner.Id]; ok {
 			tag.SetArchivedAt(project.ArchivedAt)
+		}
+	case model.TagOwnerProjectFlexDeposit, model.TagOwnerProjectFlexWithdrawal:
+		if project, ok := l.projects[tag.Owner.Id]; ok {
+			archivedAt := project.ArchivedAt
+			if disabledAt, ok := l.flexDisabledAt[project.Id]; ok && archivedAt == nil {
+				archivedAt = &disabledAt
+			}
+			tag.SetArchivedAt(archivedAt)
 		}
 	}
 	return tag

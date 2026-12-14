@@ -55,8 +55,12 @@ func (t *MemoryStore) CreateProject(ctx context.Context, scope model.OwnerScope,
 	}
 
 	t.tags = append(t.tags, tag)
+	if project.FlexEnabled {
+		newProject.FlexEnabled = true
+		newProject.Flex = t.addFlexTags(scope, newProject)
+	}
 	t.projects = append(t.projects, newProject)
-	return newProject, nil
+	return detached(newProject), nil
 }
 
 // GetProject implements [repository.ProjectRepository].
@@ -69,7 +73,7 @@ func (t *MemoryStore) GetProject(ctx context.Context, scope model.OwnerScope, id
 		return model.Project{}, model.ErrNotFound
 	}
 
-	return t.projects[idx], nil
+	return detached(t.projects[idx]), nil
 }
 
 // ListProjects implements [repository.ProjectRepository].
@@ -80,7 +84,7 @@ func (t *MemoryStore) ListProjects(ctx context.Context, scope model.OwnerScope, 
 	all := make([]model.Project, 0, len(t.projects))
 	for _, p := range t.projects {
 		if matchesScope(p.UserId, scope) && (params.IncludeArchived || !p.Archived) {
-			all = append(all, p)
+			all = append(all, detached(p))
 		}
 	}
 
@@ -128,15 +132,33 @@ func (t *MemoryStore) UpdateProject(ctx context.Context, scope model.OwnerScope,
 		project.TagIds = utils.DedupeUUIDs(project.TagIds)
 	}
 
+	now := time.Now().UTC()
 	project.UserId = t.projects[idx].UserId
 	project.TagId = t.projects[idx].TagId
-	project.SetArchivedAt(model.ArchivedAtAfter(t.projects[idx].ArchivedAt, project.Archived, time.Now().UTC()))
-	t.projects[idx] = project
-	if tagIdx := slices.IndexFunc(t.tags, func(tag model.Tag) bool { return tag.Id == project.TagId }); tagIdx != -1 {
-		t.tags[tagIdx].Name = project.Name
-		t.tags[tagIdx].Color = project.Color
+	project.Flex = t.projects[idx].Flex
+	project.SetArchivedAt(model.ArchivedAtAfter(t.projects[idx].ArchivedAt, project.Archived, now))
+	// Disabling flex keeps its tags, archived, so the timespans carrying
+	// them keep them for when it's enabled again.
+	switch {
+	case project.FlexEnabled && project.Flex == nil:
+		project.Flex = t.addFlexTags(scope, project)
+	case project.FlexEnabled:
+		delete(t.flexDisabledAt, project.Id)
+	case project.Flex != nil:
+		if _, ok := t.flexDisabledAt[project.Id]; !ok {
+			t.flexDisabledAt[project.Id] = now
+		}
 	}
-	return project, nil
+	t.projects[idx] = project
+
+	owned := ownedTagIds(project)
+	for i := range t.tags {
+		if _, ok := owned[t.tags[i].Id]; ok {
+			t.tags[i].Name = project.Name
+			t.tags[i].Color = project.Color
+		}
+	}
+	return detached(project), nil
 }
 
 // DeleteProject implements [repository.ProjectRepository].
@@ -151,19 +173,63 @@ func (t *MemoryStore) DeleteProject(ctx context.Context, scope model.OwnerScope,
 		return model.ErrNotFound
 	}
 
-	// A project with time attributed to its project tag can only be
+	// A project with time attributed to its owned tags can only be
 	// archived. Time reaching it only through its linked tags stays with
 	// those tags.
-	tagId := t.projects[idx].TagId
-	projectTag := map[uuid.UUID]struct{}{tagId: {}}
+	owned := ownedTagIds(t.projects[idx])
 	for _, span := range t.timespans {
-		if matchesScope(span.UserId, scope) && t.timespanHasAnyTag(span, projectTag) {
+		if matchesScope(span.UserId, scope) && t.timespanHasAnyTag(span, owned) {
 			return model.ErrConflict
 		}
 	}
 
-	// The project tag goes with its project.
+	// The owned tags go with their project.
 	t.projects = slices.Delete(t.projects, idx, idx+1)
-	t.deleteTags(func(id uuid.UUID) bool { return id == tagId })
+	delete(t.flexDisabledAt, id)
+	t.deleteTags(func(tagId uuid.UUID) bool {
+		_, ok := owned[tagId]
+		return ok
+	})
 	return nil
+}
+
+// addFlexTags adds project's flex deposit and withdrawal tags, whose name
+// and color follow the project's. Callers must hold t.mu for writing.
+func (t *MemoryStore) addFlexTags(scope model.OwnerScope, project model.Project) *model.ProjectFlex {
+	newTag := func(kind model.TagOwnerKind) uuid.UUID {
+		tag := model.Tag{
+			Id:     uuid.New(),
+			Name:   project.Name,
+			Color:  project.Color,
+			UserId: scope.UserID(),
+			Owner:  &model.TagOwner{Kind: kind, Id: project.Id},
+		}
+		t.tags = append(t.tags, tag)
+		return tag.Id
+	}
+	return &model.ProjectFlex{
+		DepositTagId:    newTag(model.TagOwnerProjectFlexDeposit),
+		WithdrawalTagId: newTag(model.TagOwnerProjectFlexWithdrawal),
+	}
+}
+
+// ownedTagIds returns the tags project owns: its project tag and any flex
+// tags.
+func ownedTagIds(project model.Project) map[uuid.UUID]struct{} {
+	owned := map[uuid.UUID]struct{}{project.TagId: {}}
+	if project.Flex != nil {
+		owned[project.Flex.DepositTagId] = struct{}{}
+		owned[project.Flex.WithdrawalTagId] = struct{}{}
+	}
+	return owned
+}
+
+// detached returns project with its own copy of Flex, so a caller filling
+// in Balance doesn't write through to the stored project.
+func detached(project model.Project) model.Project {
+	if project.Flex != nil {
+		flex := *project.Flex
+		project.Flex = &flex
+	}
+	return project
 }
