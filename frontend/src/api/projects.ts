@@ -69,6 +69,7 @@ function createProjectsApi(api: GeneratedProjectsApi = defaultGeneratedApi): Pro
       if (detailed) {
         include.add(GetProjectIncludeEnum.TotalTimeMs);
         include.add(GetProjectIncludeEnum.TaskTimeMs);
+        include.add(GetProjectIncludeEnum.FlexBalanceMs);
       }
 
       const response = await api.getProject({ projectId: id, include: include });

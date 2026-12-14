@@ -32,6 +32,7 @@ const project = (overrides: Partial<Project> = {}): Project => ({
   color: "#88c0d0",
   tagIds: new Set(["l1", "t-k1"]),
   tagId: "pt1",
+  flexEnabled: false,
   archived: false,
   ...overrides,
 });

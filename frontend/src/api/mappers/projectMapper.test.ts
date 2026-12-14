@@ -35,6 +35,28 @@ describe("projectMapper", () => {
         ]),
         totalTimeMs: 123456789,
         archived: false,
+        flexEnabled: false,
+      });
+    });
+
+    it("maps the flex fields", () => {
+      const result = projectMapper.fromApi({
+        flexEnabled: true,
+        flexDepositTagId: "deposit",
+        flexWithdrawalTagId: "withdrawal",
+        flexBalanceMs: -7200000,
+        id: "p1",
+        tagId: "pt1",
+        name: "Flex",
+        color: "#000000",
+        archived: false,
+      });
+
+      expect(result).toMatchObject({
+        flexEnabled: true,
+        flexDepositTagId: "deposit",
+        flexWithdrawalTagId: "withdrawal",
+        flexBalanceMs: -7200000,
       });
     });
 
@@ -68,6 +90,7 @@ describe("toApiCreateProject", () => {
         "cccccccc-cccc-cccc-cccc-cccccccccccc",
         "dddddddd-dddd-dddd-dddd-dddddddddddd",
       ]),
+      flexEnabled: false,
       archived: false,
     };
 
@@ -81,6 +104,7 @@ describe("toApiCreateProject", () => {
         "cccccccc-cccc-cccc-cccc-cccccccccccc",
         "dddddddd-dddd-dddd-dddd-dddddddddddd",
       ]),
+      flexEnabled: false,
     });
   });
 });
@@ -128,5 +152,24 @@ describe("toApiUpdateProject", () => {
     const result = toApiUpdateProject({});
 
     expect(result).toEqual({});
+  });
+
+  describe("writes", () => {
+    const project: Omit<Project, "id"> = {
+      name: "P",
+      color: "#000000",
+      tagIds: new Set(),
+      archived: false,
+      flexEnabled: true,
+    };
+
+    it("sends flexEnabled on create", () => {
+      expect(toApiCreateProject(project).flexEnabled).toBe(true);
+    });
+
+    it("sends flexEnabled on update, even when turned off", () => {
+      expect(toApiUpdateProject({ flexEnabled: false })).toEqual({ flexEnabled: false });
+      expect(toApiUpdateProject({})).toEqual({});
+    });
   });
 });

@@ -6,6 +6,7 @@ import {
   isOwnedBy,
   parseOwnerQuery,
   tagOwnerRoute,
+  tagOwnerSpecs,
   tagOwnerSpec,
 } from "./tagOwners";
 
@@ -64,5 +65,23 @@ describe("tagOwners", () => {
     expect(parseOwnerQuery("design")).toBeNull();
     // Only the given kinds' prefixes count.
     expect(parseOwnerQuery("@website", ["task"])).toBeNull();
+  });
+
+  it("parses the flex prefixes into their kinds", () => {
+    expect(parseOwnerQuery("+Acme")).toMatchObject({
+      spec: { kind: "project_flex_deposit" },
+      name: "Acme",
+    });
+    expect(parseOwnerQuery("-Acme")).toMatchObject({
+      spec: { kind: "project_flex_withdrawal" },
+      name: "Acme",
+    });
+  });
+
+  it("sends a flex tag to its project, and lets none of them be created from a picker", () => {
+    const deposit: Tag = { ...label, owner: { kind: "project_flex_deposit", id: "project-1" } };
+    expect(tagOwnerRoute(deposit)).toEqual({ name: "Project", params: { id: "project-1" } });
+    expect(tagOwnerSpecs.project_flex_deposit.create).toBeUndefined();
+    expect(tagOwnerSpecs.project_flex_withdrawal.create).toBeUndefined();
   });
 });

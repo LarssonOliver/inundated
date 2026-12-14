@@ -71,4 +71,15 @@ describe("tagMapper", () => {
       color: "#000000",
     });
   });
+
+  it("keeps the owner of a flex tag", () => {
+    const domain = tagMapper.fromApi({
+      id: "t1",
+      name: "Acme",
+      color: "#ff0000",
+      archived: false,
+      owner: { kind: "project_flex_deposit", id: "p1" },
+    });
+    expect(domain.owner).toEqual({ kind: "project_flex_deposit", id: "p1" });
+  });
 });

@@ -13,6 +13,9 @@
       @update:model-value="model.timeBudgetHours = $event ?? 0"
     />
 
+    <p class="field-label">Flex account</p>
+    <ToggleSwitch v-model="model.flexEnabled">Track a time balance with +/- tags</ToggleSwitch>
+
     <p class="field-label">Tags</p>
     <TagListEmbedded
       v-model="pickerTagIds"
@@ -45,6 +48,7 @@
 
 <script setup lang="ts">
 import TagListEmbedded from "@/components/tags/TagListEmbedded.vue";
+import ToggleSwitch from "@/components/inputs/ToggleSwitch.vue";
 import ColorInput from "@/components/inputs/ColorInput.vue";
 import DurationInput from "@/components/inputs/DurationInput.vue";
 import ConfirmationPopup from "@/components/inputs/ConfirmationPopup.vue";

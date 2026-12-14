@@ -58,13 +58,22 @@ describe("projects API", () => {
       {
         id: "1",
         tagId: "tag-1",
+        flexEnabled: false,
         name: "A",
         color: "#111",
         timeBudgetHours: 2,
         tagIds: new Set(["2"]),
         archived: false,
       },
-      { id: "2", tagId: "tag-2", name: "B", color: "#222", tagIds: new Set(), archived: false },
+      {
+        id: "2",
+        tagId: "tag-2",
+        flexEnabled: false,
+        name: "B",
+        color: "#222",
+        tagIds: new Set(),
+        archived: false,
+      },
     ]);
 
     expect(api.listProjects).toHaveBeenCalledOnce();
@@ -94,6 +103,7 @@ describe("projects API", () => {
       {
         id: "1",
         tagId: "tag-1",
+        flexEnabled: false,
         name: "A",
         color: "#111",
         timeBudgetHours: 2,
@@ -139,6 +149,7 @@ describe("projects API", () => {
     expect(result).toEqual({
       id: "abc",
       tagId: "tag-abc",
+      flexEnabled: false,
       name: "Test",
       color: "#fff",
       tagIds: new Set(),
@@ -146,6 +157,25 @@ describe("projects API", () => {
     });
 
     expect(api.getProject).toHaveBeenCalledWith({ projectId: "abc", include: new Set() });
+  });
+
+  it("getProject asks for the flex balance along with the time totals when detailed", async () => {
+    api.getProject.mockResolvedValue({
+      id: "abc",
+      tagId: "tag-abc",
+      flexEnabled: true,
+      name: "Test",
+      color: "#fff",
+      tagIds: new Set(),
+      archived: false,
+    });
+
+    await createProjectsApi(api).getProject("abc", true);
+
+    expect(api.getProject).toHaveBeenCalledWith({
+      projectId: "abc",
+      include: new Set(["totalTimeMs", "taskTimeMs", "flexBalanceMs"]),
+    });
   });
 
   it("createProject maps domain input and output correctly", async () => {
@@ -164,16 +194,18 @@ describe("projects API", () => {
       name: "New",
       color: "#000",
       tagIds: new Set(),
+      flexEnabled: false,
       archived: false,
     });
 
     expect(api.createProject).toHaveBeenCalledWith({
-      createProject: { name: "New", color: "#000", tagIds: new Set() },
+      createProject: { name: "New", color: "#000", tagIds: new Set(), flexEnabled: false },
     });
 
     expect(result).toEqual({
       id: "new-id",
       tagId: "tag-new-id",
+      flexEnabled: false,
       name: "New",
       color: "#000",
       tagIds: new Set(),
@@ -204,6 +236,7 @@ describe("projects API", () => {
     expect(result).toEqual({
       id: "1",
       tagId: "tag-1",
+      flexEnabled: false,
       name: "Updated",
       color: "#123",
       tagIds: new Set(),

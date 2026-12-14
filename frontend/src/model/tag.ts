@@ -16,10 +16,11 @@ export interface Tag {
 }
 
 /**
- * A kind of item that owns a tag of its own: a task ("#") or a project
- * ("@"). Each kind is specified in helpers/tagOwners.
+ * A kind of item that owns a tag of its own: a task ("#"), a project
+ * ("@") or a project's flex deposit ("+") or withdrawal ("-"). Each kind is
+ * specified in helpers/tagOwners.
  */
-export type TagOwnerKind = "task" | "project";
+export type TagOwnerKind = "task" | "project" | "project_flex_deposit" | "project_flex_withdrawal";
 
 export interface TagOwner {
   kind: TagOwnerKind;

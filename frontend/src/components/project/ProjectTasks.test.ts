@@ -35,6 +35,7 @@ const project: Project = {
   tagId: "pt1",
   totalTimeMs: 5 * 3600000,
   taskTimeMs: 3 * 3600000,
+  flexEnabled: false,
   archived: false,
 };
 

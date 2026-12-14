@@ -30,8 +30,12 @@ export interface TagOwnerSpec {
   colorsDerived: boolean;
   /** Where the owner is shown and edited; the tag's own page redirects here. */
   route: (ownerId: string) => RouteLocationRaw;
-  /** Creates a new owner from a tag picker and returns its owned tag's id. */
-  create: (name: string) => Promise<string>;
+  /**
+   * Creates a new owner from a tag picker and returns its owned tag's id.
+   * Missing for owners that only exist as part of another item (a project's
+   * flex tags), which a picker can't create.
+   */
+  create?: (name: string) => Promise<string>;
 }
 
 export const tagOwnerSpecs: Record<TagOwnerKind, TagOwnerSpec> = {
@@ -57,11 +61,28 @@ export const tagOwnerSpecs: Record<TagOwnerKind, TagOwnerSpec> = {
         // Colored from its name, the same way a new tag is.
         color: stringToHexColor(name.trim()),
         tagIds: new Set(),
+        flexEnabled: false,
         archived: false,
       });
       if (!project.tagId) throw new Error("Created project has no project tag");
       return project.tagId;
     },
+  },
+  project_flex_deposit: {
+    kind: "project_flex_deposit",
+    prefix: "+",
+    noun: "flex deposit",
+    derivesColor: false,
+    colorsDerived: false,
+    route: (id) => ({ name: "Project", params: { id } }),
+  },
+  project_flex_withdrawal: {
+    kind: "project_flex_withdrawal",
+    prefix: "-",
+    noun: "flex withdrawal",
+    derivesColor: false,
+    colorsDerived: false,
+    route: (id) => ({ name: "Project", params: { id } }),
   },
 };
 

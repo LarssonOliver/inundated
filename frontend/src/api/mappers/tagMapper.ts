@@ -1,12 +1,6 @@
 import type { Mapper } from "./index";
 import type * as Api from "@/api/generated/models";
-import type { Tag, TagOwnerKind } from "@/model";
-
-// Flex owner kinds aren't modeled in the frontend yet, so their tags show as
-// regular ones.
-function isModeledOwnerKind(kind: Api.TagOwnerKind): kind is TagOwnerKind {
-  return kind === "task" || kind === "project";
-}
+import type { Tag } from "@/model";
 
 /**
  * Full Tag <-> API Tag mapper
@@ -20,10 +14,9 @@ export const tagMapper: Mapper<Tag, Api.Tag> = {
       totalTimeMs: apiModel.totalTimeMs,
       archived: apiModel.archived,
       ...(apiModel.archivedAt !== undefined && { archivedAt: apiModel.archivedAt }),
-      ...(apiModel.owner !== undefined &&
-        isModeledOwnerKind(apiModel.owner.kind) && {
-          owner: { kind: apiModel.owner.kind, id: apiModel.owner.id },
-        }),
+      ...(apiModel.owner !== undefined && {
+        owner: { kind: apiModel.owner.kind, id: apiModel.owner.id },
+      }),
     };
   },
   toApi(domainModel: Tag): Api.Tag {

@@ -135,7 +135,7 @@ function namesUnofferedOwner(query: string): boolean {
 
 /** Whether this picker may create an owner of the kind the query names. */
 function canCreateOwner(owner: NonNullable<ReturnType<typeof ownerQuery>>): boolean {
-  return createOwners.includes(owner.spec.kind);
+  return !!owner.spec.create && createOwners.includes(owner.spec.kind);
 }
 
 // Tracks the live search box text (updated per keystroke, ahead of the
@@ -267,7 +267,7 @@ async function onTagCreate(query: string) {
     // The create row is hidden when this picker can't create this kind
     // (see canCreateFromCurrentQuery), so this only guards against it
     // somehow still firing.
-    if (!canCreateOwner(owner) || !owner.name) return;
+    if (!owner.spec.create || !canCreateOwner(owner) || !owner.name) return;
     const tagId = await owner.spec.create(owner.name);
     // Fetch the new owned tag so its pill can show before the next refresh.
     await tagsStore.fetchTagById(tagId);

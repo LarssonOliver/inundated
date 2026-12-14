@@ -14,6 +14,7 @@ function project(partial?: Partial<Project>): Project {
     color: partial?.color ?? "#ff0000",
     timeBudgetHours: partial?.timeBudgetHours,
     tagIds: partial?.tagIds ?? new Set(["t1", "t2"]),
+    flexEnabled: partial?.flexEnabled ?? false,
     archived: partial?.archived ?? false,
   };
 }
@@ -108,6 +109,7 @@ describe("projects store", () => {
       name: "New",
       color: "#000",
       tagIds: new Set<string>(),
+      flexEnabled: false,
       archived: false,
     };
 
@@ -143,6 +145,7 @@ describe("projects store", () => {
       color: updated.color,
       timeBudgetHours: updated.timeBudgetHours,
       tagIds: updated.tagIds,
+      flexEnabled: updated.flexEnabled,
       archived: updated.archived,
     });
 

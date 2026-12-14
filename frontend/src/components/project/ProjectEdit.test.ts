@@ -143,3 +143,19 @@ test("shows no budget as empty and saves a cleared one as 0", async () => {
   await wrapper.find(".btn-info").trigger("click");
   expect(wrapper.emitted("save")?.[0]?.[0]).toMatchObject({ timeBudgetHours: 0 });
 });
+
+test("the flex toggle updates the project's flexEnabled", async () => {
+  const wrapper = mountEdit(false);
+
+  await wrapper.find(".toggle-field input").setValue(true);
+
+  expect(wrapper.props("modelValue")?.flexEnabled).toBe(true);
+});
+
+test("the tag picker offers task tags only, never flex tags", () => {
+  const wrapper = mountEdit(false);
+
+  expect(wrapper.findComponent({ name: "TagListEmbedded" }).vm.$attrs["owner-kinds"]).toEqual([
+    "task",
+  ]);
+});

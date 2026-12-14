@@ -17,6 +17,14 @@ export const projectMapper: FromApiMapper<Project, Api.Project> = {
       tagId: apiModel.tagId,
       totalTimeMs: apiModel.totalTimeMs,
       ...(apiModel.taskTimeMs !== undefined && { taskTimeMs: apiModel.taskTimeMs }),
+      flexEnabled: apiModel.flexEnabled,
+      ...(apiModel.flexDepositTagId !== undefined && {
+        flexDepositTagId: apiModel.flexDepositTagId,
+      }),
+      ...(apiModel.flexWithdrawalTagId !== undefined && {
+        flexWithdrawalTagId: apiModel.flexWithdrawalTagId,
+      }),
+      ...(apiModel.flexBalanceMs !== undefined && { flexBalanceMs: apiModel.flexBalanceMs }),
       archived: apiModel.archived,
       ...(apiModel.archivedAt !== undefined && { archivedAt: apiModel.archivedAt }),
     };
@@ -32,6 +40,7 @@ export function toApiCreateProject(domain: Omit<Project, "id">): Api.CreateProje
     color: domain.color,
     timeBudgetHours: domain.timeBudgetHours,
     tagIds: new Set(domain.tagIds),
+    flexEnabled: domain.flexEnabled,
   };
 }
 
@@ -44,6 +53,7 @@ export function toApiUpdateProject(patch: Partial<Omit<Project, "id">>): Api.Upd
     ...(patch.color !== undefined && { color: patch.color }),
     ...(patch.timeBudgetHours !== undefined && { timeBudgetHours: patch.timeBudgetHours }),
     ...(patch.tagIds !== undefined && { tagIds: new Set(patch.tagIds) }),
+    ...(patch.flexEnabled !== undefined && { flexEnabled: patch.flexEnabled }),
     ...(patch.archived !== undefined && { archived: patch.archived }),
   };
 }

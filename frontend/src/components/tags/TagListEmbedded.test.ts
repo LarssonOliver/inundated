@@ -185,7 +185,9 @@ test("finds tags beyond the cached page by searching the server", async () => {
 
   // Every kind in one request, where the server has them take turns, so
   // regular tags can't crowd owned ones out of its result limit.
-  expect(searchTags.mock.calls).toEqual([["far", ["label", "task", "project"]]]);
+  expect(searchTags.mock.calls).toEqual([
+    ["far", ["label", "task", "project", "project_flex_deposit", "project_flex_withdrawal"]],
+  ]);
   expect(wrapper.text()).toContain("far-away");
   // Task tags show with a leading "#".
   expect(wrapper.text()).toContain("#far task");
@@ -258,7 +260,13 @@ test("debounces server search and does not refetch tasks on every keystroke", as
 
   await settleSearch();
   // One search, of every kind in one request.
-  expect(searchTags).toHaveBeenCalledExactlyOnceWith("far", ["label", "task", "project"]);
+  expect(searchTags).toHaveBeenCalledExactlyOnceWith("far", [
+    "label",
+    "task",
+    "project",
+    "project_flex_deposit",
+    "project_flex_withdrawal",
+  ]);
   expect(listAllTasks).toHaveBeenCalledOnce();
 
   await input.setValue("far ");
@@ -503,4 +511,25 @@ test("still offers tags of hidden owner kinds that ownerKinds includes", async (
   // The page shows a picked task elsewhere (the project page's task list).
   expect(searchTags).toHaveBeenCalledExactlyOnceWith("web", ["label", "task"]);
   expect(wrapper.text()).toContain("#web task");
+});
+
+test.each(["+New", "-New"])("%s offers no create row and creates nothing", async (query) => {
+  listTagsPaginated.mockResolvedValue(emptyPage());
+
+  const wrapper = mount(TagListEmbedded, {
+    props: { modelValue: new Set<string>(), createOwners: ["task", "project"] },
+  });
+  await flushPromises();
+
+  const input = wrapper.find("input");
+  await input.trigger("focus");
+  await input.setValue(query);
+  await settleSearch();
+
+  expect(wrapper.find('[data-testid="create-row"]').exists()).toBe(false);
+
+  await input.trigger("keydown", { key: "Enter" });
+  await flushPromises();
+
+  expect(wrapper.emitted("update:modelValue")).toBeUndefined();
 });
