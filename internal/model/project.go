@@ -25,6 +25,22 @@ type Project struct {
 	// ArchivedAt is when the project was archived, set by the store while
 	// Archived is. Ignored on update.
 	ArchivedAt *time.Time
+	// FlexEnabled is whether the project has a flex account in use: what
+	// clients write and read. Flex is set once it has ever been enabled.
+	FlexEnabled bool
+	// Flex is set by the store once flex has ever been enabled, and stays
+	// set while it is disabled. Ignored on write. Balance is only filled
+	// when requested.
+	Flex *ProjectFlex
+}
+
+// ProjectFlex is a project's flex account: time deposited under one owned
+// tag and withdrawn under another. Balance is the deposited time less the
+// withdrawn time.
+type ProjectFlex struct {
+	DepositTagId    uuid.UUID
+	WithdrawalTagId uuid.UUID
+	Balance         *time.Duration
 }
 
 // SetArchivedAt sets when the project was archived, nil if it isn't, and
@@ -35,10 +51,15 @@ func (p *Project) SetArchivedAt(at *time.Time) {
 }
 
 // EffectiveTagIds returns every tag that counts toward the project: its
-// linked TagIds and its own project tag.
+// linked TagIds, its own project tag and its flex deposit tag. The
+// withdrawal tag doesn't count: it takes time out of the account instead.
 func (p Project) EffectiveTagIds() []uuid.UUID {
-	if p.TagId == uuid.Nil {
-		return p.TagIds
+	ids := slices.Clone(p.TagIds)
+	if p.TagId != uuid.Nil {
+		ids = append(ids, p.TagId)
 	}
-	return append(slices.Clone(p.TagIds), p.TagId)
+	if p.Flex != nil {
+		ids = append(ids, p.Flex.DepositTagId)
+	}
+	return ids
 }

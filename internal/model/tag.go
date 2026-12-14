@@ -32,12 +32,16 @@ type Tag struct {
 //
 // A new kind of owner is declared here, in tagOwnerKinds and tagHolderRules,
 // in the tag_owners database view and the memory store's tag lookup, and in
-// the frontend's owner registry.
+// the frontend's owner registry. TagKind follows from the kinds declared
+// here.
 type TagOwnerKind string
 
 const (
 	TagOwnerTask    TagOwnerKind = "task"
 	TagOwnerProject TagOwnerKind = "project"
+	// A project's flex account has a deposit tag and a withdrawal tag.
+	TagOwnerProjectFlexDeposit    TagOwnerKind = "project_flex_deposit"
+	TagOwnerProjectFlexWithdrawal TagOwnerKind = "project_flex_withdrawal"
 )
 
 // tagOwnerKind holds what differs between kinds of owners.
@@ -51,6 +55,9 @@ var tagOwnerKinds = map[TagOwnerKind]tagOwnerKind{
 	TagOwnerTask: {derivesColor: true},
 	// A project tag keeps its project's color, stored on the tag.
 	TagOwnerProject: {},
+	// Flex tags keep their own color, stored on the tag.
+	TagOwnerProjectFlexDeposit:    {},
+	TagOwnerProjectFlexWithdrawal: {},
 }
 
 // Valid reports whether k is a known owner kind.
@@ -87,7 +94,7 @@ const (
 var tagHolderRules = map[TagHolder][]TagOwnerKind{
 	TagHolderTask:     {TagOwnerProject},
 	TagHolderProject:  {TagOwnerTask},
-	TagHolderTimespan: {TagOwnerTask, TagOwnerProject},
+	TagHolderTimespan: {TagOwnerTask, TagOwnerProject, TagOwnerProjectFlexDeposit, TagOwnerProjectFlexWithdrawal},
 }
 
 // CarriedOwnerKinds returns the owned tag kinds h may carry.

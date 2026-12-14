@@ -102,3 +102,17 @@ func TestTagListParamsSelectsKind(t *testing.T) {
 	require.True(t, all.SelectsKind(task))
 	require.True(t, all.SelectsKind(project))
 }
+
+func TestTagHolderMayCarryFlexTags(t *testing.T) {
+	for _, kind := range []TagOwnerKind{TagOwnerProjectFlexDeposit, TagOwnerProjectFlexWithdrawal} {
+		tag := Tag{Owner: &TagOwner{Kind: kind, Id: uuid.New()}}
+		require.True(t, TagHolderTimespan.MayCarry(tag), kind)
+		require.False(t, TagHolderTask.MayCarry(tag), kind)
+		require.False(t, TagHolderProject.MayCarry(tag), kind)
+	}
+}
+
+func TestTagKindValidFlex(t *testing.T) {
+	require.True(t, TagKind("project_flex_deposit").Valid())
+	require.True(t, TagKind("project_flex_withdrawal").Valid())
+}
