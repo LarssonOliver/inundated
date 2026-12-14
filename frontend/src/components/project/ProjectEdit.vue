@@ -14,7 +14,7 @@
     />
 
     <p class="field-label">Flex account</p>
-    <ToggleSwitch v-model="model.flexEnabled">Track a time balance with +/- tags</ToggleSwitch>
+    <ToggleSwitch v-model="model.flexEnabled">Enable flex tracking</ToggleSwitch>
 
     <p class="field-label">Tags</p>
     <TagListEmbedded
