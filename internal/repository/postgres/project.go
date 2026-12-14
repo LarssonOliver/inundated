@@ -333,7 +333,6 @@ func insertProjectOwnedTag(ctx context.Context, q Querier, scope model.OwnerScop
 	return id, err
 }
 
-// insertFlexTags inserts project's flex deposit and withdrawal tags.
 func insertFlexTags(ctx context.Context, q Querier, scope model.OwnerScope, project model.Project) (model.ProjectFlex, error) {
 	depositTagId, err := insertProjectOwnedTag(ctx, q, scope, project)
 	if err != nil {
