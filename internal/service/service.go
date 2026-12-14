@@ -76,6 +76,8 @@ type ProjectServiceGetIncludes struct {
 	TotalTime bool
 	// TaskTime fills in Project.TaskTime.
 	TaskTime bool
+	// FlexBalance fills in Project.Flex.Balance.
+	FlexBalance bool
 }
 
 type ProjectService interface {
