@@ -32,7 +32,8 @@ more than one thing at once (e.g. a client tag and a work-type tag).
 
 A project is a named, colored grouping of tags, with an optional **time
 budget**. A project's total time is the sum of the duration of every time
-entry carrying any of its tags — a project doesn't own time entries
+entry carrying any of its tags (except its flex withdrawal tag, see
+Flex accounts below) — a project doesn't own time entries
 directly, it's a lens over the tags assigned to it. This lets you reorganize
 which tags roll up into which project without touching any historical time
 entries.
@@ -57,12 +58,15 @@ tags and projects.
 
 ### Flex accounts
 
-A project can also track a running balance. Turn on **Flex account** in the
+A project can also keep a balance of overtime and time off. Turn on **Flex account** in the
 project's edit form and it gets two tags named after the project, which
 follow its name and color:
 
 - `+Name` for deposits, and
 - `-Name` for withdrawals.
+
+Like project tags, flex tags aren't listed on the Tags page, and they follow
+the project's archived state.
 
 Type `+` or `-` in a time entry's tag field to list flex tags, the same way
 `@` lists projects. Flex tags can't be created from the tag field; only the
